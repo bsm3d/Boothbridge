@@ -8,6 +8,7 @@ from __future__ import annotations
 import sqlite3
 
 from ..model import CUE, LOAD, LOOP, Cue, Node, Track
+from ..tagfile import mixxx_mp3_shift
 from . import Progress, index_folder, num, position, relocate, sqlite_uri
 
 # Mixxx cue types: 1 hotcue, 2 main cue, 4 loop, 5 jump, 6 intro, 7 outro
@@ -61,7 +62,17 @@ def read_track(r: sqlite3.Row) -> Track:
     return t
 
 # ----------------------------------------------------------------
+# ms a Mixxx position of this track is ahead of Boothbridge's timeline, 0 for anything but MP3
+def mp3_shift_ms(t: Track, cache: dict) -> float:
+    if not t.path.lower().endswith(".mp3"):
+        return 0.0
+    if t.path not in cache:
+        frames, rate = mixxx_mp3_shift(t.path)
+        cache[t.path] = frames * 1000 / rate if rate else 0.0
+    return cache[t.path]
+
 def read_cues(con: sqlite3.Connection, tracks: dict[int, Track]):
+    shifts: dict[str, float] = {}
     for r in con.execute(
         "SELECT track_id, type, position, length, hotcue, label FROM cues"
     ):
@@ -73,7 +84,9 @@ def read_cues(con: sqlite3.Connection, tracks: dict[int, Track]):
         pos = position(r["position"])
         if pos is None:
             continue
-        start = pos / per_ms
+        # an MP3 position counts from where Mixxx's libmad decoder starts, not from the first
+        # gapless sample: bring it onto the timeline the waveform, the player and the exports use
+        start = max(0.0, pos / per_ms - mp3_shift_ms(t, shifts))
         length = num(r["length"]) / per_ms if r["type"] == 4 else 0.0
         kind = LOOP if length > 0 else LOAD if r["type"] == 2 else CUE
         hot = max(-1, int(num(r["hotcue"], -1)))

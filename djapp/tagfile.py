@@ -377,6 +377,44 @@ def mpeg_length(f, first: int, size: int) -> float:
         end -= 128
     return max(0, end - first) * 8 / bitrate if bitrate else 0.0
 
+# ----------------------------------------------------------------
+# Mixxx (2.x, SoundSourceMp3 / libmad) and Boothbridge (libsndfile + mpg123, or Qt / FFmpeg) do not put
+# sample 0 of an MP3 at the same place. Mixxx always drops the first MPEG frame (it takes it for the
+# Xing / Info / LAME tag) and trims nothing else, so its timeline still holds the encoder delay and the
+# 529 samples of decoder delay. The gapless decoders Boothbridge uses remove both when the LAME tag
+# gives the delay. Returns how many sample frames a Mixxx position is ahead of Boothbridge's timeline,
+# and the file rate: 576 + 529 = 1105 frames (25.06 ms at 44.1 kHz) for a usual LAME file, minus one
+# frame (1152 or 576) when there is no tag frame and Mixxx dropped real audio. (0, 0) when unknown.
+def mixxx_mp3_shift(path: str) -> tuple[int, int]:
+    try:
+        with open(path, "rb") as f:
+            head = f.read(10)
+            start = 0
+            if head[:3] == b"ID3" and len(head) == 10:
+                start = 10 + syncsafe(head[6:10]) + (10 if head[5] & 0x10 else 0)
+            first = find_mpeg(f, start)
+            if first is None:
+                return 0, 0
+            f.seek(first)
+            frame = f.read(1200)
+    except OSError:
+        return 0, 0
+    h = mpeg_header(frame[:4])
+    if h is None:
+        return 0, 0
+    _version, _layer, _bitrate, rate, samples, _mono = h
+    for tag in (b"Xing", b"Info"):
+        i = frame.find(tag)
+        if 0 <= i < 40 and len(frame) >= i + 8:
+            flags = struct.unpack(">I", frame[i + 4 : i + 8])[0]
+            lame = i + 8 + 4 * bool(flags & 1) + 4 * bool(flags & 2) + 100 * bool(flags & 4) + 4 * bool(flags & 8)
+            if len(frame) >= lame + 24 and frame[lame : lame + 4] in (b"LAME", b"Lavc", b"Lavf", b"GOGO"):
+                d = frame[lame + 21 : lame + 24]
+                return ((d[0] << 4) | (d[1] >> 4)) + 529, rate
+            return 0, rate
+    # no tag frame: Mixxx skipped the first frame of real audio
+    return -samples, rate
+
 class Mp3File(Tagged):
     def __init__(self, path: str):
         super().__init__(path)
