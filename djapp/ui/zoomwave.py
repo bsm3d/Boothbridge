@@ -28,6 +28,7 @@ from PySide6.QtWidgets import (
 from ..i18n import tr
 from ..model import Cue, Track
 from . import cuehistory, theme
+from .waveform import HI_PER_SEC
 
 MINUTE = 60000.0
 MIN_SPAN = 500.0  # ms, the closest zoom (1 ms detail per column)
@@ -249,6 +250,7 @@ class ZoomWave(QWidget):
         self.track: Track | None = None
         self.wave = None
         self.hi = None
+        self.hi_raw = None  # the detailed wave as computed, before fit_hi
         self.dur = 0.0
         self.needle = -1.0
         self.mode = "RGB"
@@ -280,13 +282,28 @@ class ZoomWave(QWidget):
         if not same:
             self.needle = 0.0
             self.start, self.span, self.hi, self.asked = 0.0, self.dur, None, False
+            self.hi_raw = None
             self.following = True
         self.update()
         self.viewport_changed.emit()
 
     def set_hi(self, arr):
-        self.hi = arr
+        self.hi_raw = arr
+        self.fit_hi()
         self.update()
+
+    # the detailed wave has HI_PER_SEC columns per second of decoded audio, but it is drawn over
+    # self.dur, the length from the library, which can be longer or shorter (a Mixxx MP3 counts the
+    # encoder delay and padding: +32 ms). Stretching it moved a hit at 3:15 by 25 ms; padding or
+    # cutting it to the length keeps every column at its own time
+    def fit_hi(self):
+        arr = self.hi_raw
+        if arr is not None and self.dur > 0:
+            n = max(1, round(self.dur * HI_PER_SEC / 1000))
+            if len(arr) < n:
+                arr = np.concatenate((arr, np.zeros((n - len(arr),) + arr.shape[1:], arr.dtype)))
+            arr = arr[:n]
+        self.hi = arr
 
     @property
     def zoomed(self) -> bool:

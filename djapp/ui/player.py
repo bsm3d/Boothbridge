@@ -452,6 +452,7 @@ class Player(QFrame):
             if self.view.start == 0.0 and self.view.span == self.view.dur:
                 self.view.span = float(known)  # not zoomed: the whole track stays in view
             self.view.dur = float(known)
+            self.view.fit_hi()
             self.view.update()
         self.time.setText(f"{clock(pos)} / {clock(self.view.dur)}")
         if pos != self.view.needle:
