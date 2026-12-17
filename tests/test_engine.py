@@ -319,7 +319,7 @@ class BlobTests(unittest.TestCase):
         blob = beat_data(bpm=128.0, first_beat_ms=-100.0)
         bpm, first = engine.read_beat_data(blob)
         self.assertAlmostEqual(bpm, 128.0, places=3)
-        self.assertTrue(0 <= first < 60000 / 128.0)
+        self.assertTrue(0 <= first < 4 * 60000 / 128.0)
         self.assertAlmostEqual((first + 100.0) % (60000 / 128.0), 0.0, places=1)
 
     def test_a_grid_with_one_marker_or_nonsense_is_nothing(self):

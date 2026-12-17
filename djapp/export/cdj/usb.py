@@ -21,6 +21,7 @@ from dataclasses import dataclass, field
 
 from ... import tags
 from ...model import Node, Track, playlists, prune, unique_tracks
+from ...mp3time import lead_seconds, to_decks
 from ...settings import cache_dir
 from ...sources import key
 from ..files import (
@@ -83,24 +84,25 @@ def place(root: str, t: Track, plan: Planner) -> str:
     return usb_path(t, plan, root)
 
 # ------------------------------------------------------------------
-# everything that changes the analysis goes into the hash: writer version, file size and mtime, key path, tempo, grid, length, cues
+# everything that changes the analysis goes into the hash: writer version, file size and mtime, key path, tempo, grid, length, cues, MP3 lead
 def cache_key(t: Track, usb: str) -> str:
     stat = os.stat(t.path)
     cue_fields = [
         (c.kind, c.start, c.length, c.hotcue, c.name, c.color) for c in t.cues
     ]
-    fingerprint = repr(
-        (
-            ANLZ_VERSION,
-            stat.st_size,
-            int(stat.st_mtime),
-            usb,
-            t.bpm,
-            t.grid,
-            t.duration,
-            cue_fields,
-        )
+    fields = (
+        ANLZ_VERSION,
+        stat.st_size,
+        int(stat.st_mtime),
+        usb,
+        t.bpm,
+        t.grid,
+        t.duration,
+        cue_fields,
     )
+    # only the files with a lead are analysed again, the rest of the cache stays good
+    lead = lead_seconds(t.path)
+    fingerprint = repr((*fields, lead) if lead else fields)
     return hashlib.sha1(fingerprint.encode("utf-8")).hexdigest()
 
 # ------------------------------------------------------------
@@ -158,10 +160,12 @@ def cached(
     return dat, ext
 
 # runs in a worker process
+# attention -> bug = the waveform started at the first decoded sample while the player, the cues and the grid count the
+# start of an MP3 too: it was drawn 51 ms early
 def anlz_job(t: Track, usb: str) -> tuple[bytes, bytes]:
     from ...analysis import Audio
 
-    return anlz.build(t, usb, Audio(t.path))
+    return anlz.build(t, usb, Audio(t.path, lead=lead_seconds(t.path)))
 
 # ------------------------------------------------------
 def put(path: str, data: bytes, man: Manifest | None):
@@ -439,7 +443,7 @@ class _Run:
                 if unchanged(self.root, t, self.target[t.uid], self.old):
                     self.keep_uids.add(t.uid)
             tags.fill(t)
-            self.items.append(pdbwrite.Item(fit(t), number, self.target[t.uid], "", 0))
+            self.items.append(pdbwrite.Item(to_decks(fit(t)), number, self.target[t.uid], "", 0))
         # a file can be in a playlist left out and in another
         self.rep.missing = list(dict.fromkeys(self.rep.missing))
         # the window shows the gap between this total and what was exported

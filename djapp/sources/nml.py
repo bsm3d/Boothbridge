@@ -14,6 +14,7 @@ import defusedxml.ElementTree as ET
 
 from .. import keys
 from ..model import CUE, GRID, LOOP, Cue, Node, Track
+from ..mp3time import to_audio
 from . import (
     MAX_CUES,
     MAX_NODES,
@@ -267,6 +268,7 @@ def read_stream(path: str, found: dict, cb, music_root: str, clean) -> list[Node
                         if p != t.path:
                             t.path = p
                             moved += 1
+                        to_audio(t)
                         by_key[location_key(loc)] = t
                 s.release()
             elif len(tags) == 2 and el is col:

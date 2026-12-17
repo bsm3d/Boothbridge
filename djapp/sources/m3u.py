@@ -8,6 +8,7 @@ from __future__ import annotations
 import os
 
 from ..model import Node, Track
+from ..mp3time import to_audio
 from . import MAX_TRACKS, Progress, check_size, num, relocator
 from .rbxml import url_to_path
 
@@ -64,6 +65,7 @@ def load(
             t.artist, t.title = (artist, title) if sep else ("", info[1])
         if not t.title:
             t.title = os.path.splitext(os.path.basename(p))[0]
+        to_audio(t)
         node.tracks.append(t)
         info = None
 

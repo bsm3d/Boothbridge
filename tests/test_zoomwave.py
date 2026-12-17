@@ -8,6 +8,7 @@ import unittest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
+import numpy as np
 from djapp.model import Cue, Track
 from djapp.ui import cuehistory
 from djapp.ui.zoomwave import (
@@ -18,8 +19,40 @@ from djapp.ui.zoomwave import (
     quantize_to_beat,
 )
 from PySide6.QtCore import QEvent, QPointF, Qt
-from PySide6.QtGui import QColor, QKeyEvent, QMouseEvent
+from PySide6.QtGui import QColor, QImage, QKeyEvent, QMouseEvent
 from PySide6.QtWidgets import QApplication, QWidget
+
+
+class DetailedWaveTimeTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.app = QApplication.instance() or QApplication([])
+
+    # x of the one loud column, in ms
+    def drawn(self, audio_ms, library_ms, hit):
+        arr = np.zeros((max(1200, audio_ms), 3), dtype=np.float32)
+        arr[hit] = 1
+        w = ZoomWave()
+        w.resize(1000, 200)
+        w.show_track(Track(duration=library_ms / 1000), np.zeros((1200, 3)))
+        w.set_hi(arr)
+        w.start, w.span = max(0.0, min(hit - 250.0, library_ms - 500)), 500.0
+        image = QImage(w.size(), QImage.Format_RGB32)
+        w.render(image)
+        main, _strip = w.areas()
+        y = int(main.center().y() + 40)
+        ink = [x for x in range(int(main.left()), int(main.right())) if image.pixelColor(x, y).lightness() > 90]
+        return [round(w.ms_of(x, main)) for x in ink]
+
+    def test_a_wrong_library_length_does_not_move_the_audio(self):
+        for library in (400000, 400032, 399968, 404000):
+            with self.subTest(library=library):
+                got = self.drawn(400000, library, 390000)
+                self.assertTrue(got)
+                self.assertTrue(all(abs(ms - 390000) <= 2 for ms in got), got)
+
+    def test_nothing_is_drawn_after_the_end_of_the_audio(self):
+        self.assertEqual([ms for ms in self.drawn(400000, 404000, 399999) if ms > 400002], [])
 
 
 class BeatGridWaveformTests(unittest.TestCase):

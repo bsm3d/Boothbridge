@@ -113,6 +113,8 @@ def connect(db: Path) -> sqlite3.Connection:
             con = sqlite3.connect(uri + options, uri=True)
             con.execute("SELECT 1 FROM sqlite_master LIMIT 1")
             con.row_factory = sqlite3.Row
+            # one text value that is not UTF-8 must not make the whole library unreadable
+            con.text_factory = lambda b: b.decode("utf-8", "replace")
             return con
         except sqlite3.Error:
             if con is not None:
@@ -237,7 +239,8 @@ def read_beat_data(blob) -> tuple[float, float] | None:
             return None
         beat = span / beats
         origin = first_off - first_idx * beat
-        origin %= beat
+        # attention -> bug = modulo one beat lost the downbeat: the first beat written is the first of a bar
+        origin %= 4 * beat
         return bpm, origin / rate * 1000.0
     return None
 

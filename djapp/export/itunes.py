@@ -18,7 +18,7 @@ from urllib.parse import quote
 
 from ..model import Node, Track, playlists, unique_tracks
 from .common import clean, copy_tracks, start, where
-from .files import Report
+from .files import Report, keep_original
 from .fit import fit, text
 from .manifest import Cancelled, Manifest, sha256_bytes, write_atomic
 
@@ -215,6 +215,7 @@ def export(
         "Playlists": [master, *build.lists],
     }
     data = plistlib.dumps(library, fmt=plistlib.FMT_XML, sort_keys=False)
+    keep_original(rep.path, man)
     write_atomic(rep.path, data)
     if man:
         man.add(rep.path, sha256_bytes(data))

@@ -281,6 +281,24 @@ class CreateTests(Base):
             self.assertTrue(cachebackup.LAYOUT["wave"].fullmatch(waveform.cache_file(str(audio)).name))
 
 
+    def test_the_old_checksum_stays_when_the_old_zip_stays(self):
+        make_cache(self.cache)
+        cachebackup.create(self.cache, self.dest)
+        side = Path(str(self.dest) + ".sha256")
+        before = side.read_bytes()
+        real = os.replace
+
+        def held(src, dst):
+            if Path(dst) == self.dest:
+                raise PermissionError("open elsewhere")
+            real(src, dst)
+
+        # only the archive is held, the checksum is still written
+        with patch.object(cachebackup.os, "replace", held):
+            with self.assertRaises(PermissionError):
+                cachebackup.create(self.cache, self.dest)
+        self.assertEqual(side.read_bytes(), before)
+
 class VerifyTests(Base):
     def setUp(self):
         super().setUp()
@@ -512,6 +530,20 @@ class HostileTests(Base):
             z.writestr(cachebackup.MANIFEST, json.dumps(note_for(1)))
         res = cachebackup.restore(str(self.dest), self.cache)
         self.assertEqual(res.files, 1)
+
+    def test_a_silent_waveform_does_not_stop_the_backup(self):
+        with zipfile.ZipFile(self.dest, "w", zipfile.ZIP_DEFLATED) as z:
+            z.writestr(f"wave/{'a' * 40}.hi1000", bytes(3_000_000))
+            z.writestr(cachebackup.MANIFEST, json.dumps(note_for(1)))
+        self.assertEqual(cachebackup.restore(str(self.dest), self.cache).files, 1)
+
+    def test_a_zip64_record_behind_small_classic_fields_is_read(self):
+        record = struct.pack("<4sQ2H2L4Q", b"PK\x06\x06", 44, 45, 45, 0, 0, 3_000_000, 3_000_000, 0, 0)
+        locator = struct.pack("<4sLQL", b"PK\x06\x07", 0, 0, 1)
+        end = struct.pack("<4s4H2LH", b"PK\x05\x06", 0, 0, 1, 1, 0, 0, 0)
+        self.dest.write_bytes(record + locator + end)
+        with self.assertRaisesRegex(ValueError, "too many"):
+            cachebackup.declared(self.dest)
 
     def test_a_total_size_beyond_the_limit(self):
         write_zip(self.dest, [self.good(KEYS[0]), self.good(KEYS[1]), self.good(KEYS[2])])

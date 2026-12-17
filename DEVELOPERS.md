@@ -104,6 +104,7 @@ main.py ---> djapp/app.py ---+--- command line (--export, --verify)
 | `analysis.py` | Audio decoding and the three waveform bands |
 | `beatdetect.py` | Tempo and first beat of tracks that have no grid |
 | `tags.py`, `tagfile.py`, `tagwrite.py` | Read artwork and tags, own tag reader and writer, confirmed tag writes with a backup |
+| `mp3time.py` | MP3 positions of Traktor, rekordbox and Mixxx moved to the decoded audio and back |
 | `audiocheck.py` | Header and decoding checks of audio files, one process per file |
 | `library.py` | Read-only scans of a music folder and exact duplicate detection |
 | `backup.py`, `cachebackup.py` | ZIP project backup with a checksum file, backup of the analysis cache |

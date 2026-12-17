@@ -307,9 +307,7 @@ def restore(path: str, destination: str, progress=None, cancel=None) -> str:
                     and digest.hexdigest() != hashes[entry.filename]
                 ):
                     raise ValueError(f"Audio checksum mismatch: {entry.filename}")
-            (staging / "project.json").write_text(
-                json.dumps(doc, indent=1, ensure_ascii=False), encoding="utf-8"
-            )
+            (staging / "project.json").write_bytes(_json(doc))
             project.read(str(staging / "project.json"))
         current = os.stat(path)
         if (initial.st_size, initial.st_mtime_ns, initial.st_ino) != (
@@ -328,7 +326,15 @@ def restore(path: str, destination: str, progress=None, cancel=None) -> str:
 
 
 def safe_name(name: str) -> str:
-    return re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", name).strip(" .")[:100] or "Untitled"
+    return re.sub(r'[<>:"/\\|?*\x00-\x1f\ud800-\udfff]', "_", name).strip(" .")[:100] or "Untitled"
+
+
+# half a surrogate pair, from a file name Windows allows, does not fit in UTF-8: escaped, it comes back as it was
+def _json(doc) -> bytes:
+    try:
+        return json.dumps(doc, indent=1, ensure_ascii=False).encode("utf-8")
+    except UnicodeEncodeError:
+        return json.dumps(doc, indent=1, ensure_ascii=True).encode("ascii")
 
 
 def create(path: str, document: dict, progress=None, cancel=None) -> dict:
@@ -422,8 +428,9 @@ def create(path: str, document: dict, progress=None, cancel=None) -> dict:
                 hashes[entry] = digest.hexdigest()
             archive.writestr(
                 "project.json",
-                json.dumps(doc, indent=1, ensure_ascii=False),
-                compress_type=zipfile.ZIP_DEFLATED,
+                _json(doc),
+                # stored: a long playlist deflates beyond the ratio the restore refuses
+                compress_type=zipfile.ZIP_STORED,
             )
             count = 0
 
@@ -450,15 +457,15 @@ def create(path: str, document: dict, progress=None, cancel=None) -> dict:
                             )
                         archive.writestr(
                             f"Playlists/{count:06d}_{safe_name(node['name'])}.m3u8",
-                            "\n".join(lines) + "\n",
-                            compress_type=zipfile.ZIP_DEFLATED,
+                            ("\n".join(lines) + "\n").encode("utf-8", "replace"),
+                            compress_type=zipfile.ZIP_STORED,
                         )
 
             playlists(doc["tree"])
             archive.writestr(
                 "manifest.json",
                 json.dumps({"sha256": hashes}, indent=1),
-                compress_type=zipfile.ZIP_DEFLATED,
+                compress_type=zipfile.ZIP_STORED,
             )
         checked = 0
         with zipfile.ZipFile(temp) as archive:

@@ -93,6 +93,10 @@ Traktor and Native Instruments are trademarks of Native Instruments GmbH. rekord
 
 Boothbridge is a noncommercial project made by one person in his free time, provided as is, without warranty. Back up your collection and keep the originals of your files.
 
+## Credits
+
+The MP3 start handling (cue points and beat grid of MP3 files moved between Traktor, rekordbox, Mixxx and the audio) started from the report and the analysis of [leo-combes](https://github.com/leo-combes) on the Mixxx import: [issue 1](https://github.com/bsm3d/Boothbridge/issues/1) and [pull request 2](https://github.com/bsm3d/Boothbridge/pull/2). Thank you.
+
 ## Author
 
 Benoit (BSM) Saint-Moulin: [benoitsaintmoulin.com](https://www.benoitsaintmoulin.com),

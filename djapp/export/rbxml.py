@@ -13,9 +13,10 @@ from urllib.parse import quote
 
 from .. import APP_NAME, AUTHOR, VERSION, keys
 from ..model import CUE, FADE_IN, FADE_OUT, LOAD, LOOP, Node, Track, unique_tracks
+from ..mp3time import to_decks
 from ..sources.rbxml import RB_COLORS
 from .common import clean, copy_tracks, start, where, write_xml
-from .files import Report
+from .files import Report, keep_original
 from .fit import fit, text
 from .manifest import Manifest
 
@@ -64,7 +65,7 @@ def hex_rgb(s: str):
     return v >> 16 & 255, v >> 8 & 255, v & 255
 
 def track_el(t: Track, tid: int, path: str) -> ET.Element:
-    t = fit(t)
+    t = to_decks(fit(t))
     ext = os.path.splitext(path)[1].lower()
     a = {
         "TrackID": tid,
@@ -181,6 +182,7 @@ def export(
     for n in nodes:
         top.append(node_el(n, ids))
 
+    keep_original(rep.path, man)
     write_xml(root, rep.path, '<?xml version="1.0" encoding="UTF-8"?>')
     if man:
         man.add(rep.path)

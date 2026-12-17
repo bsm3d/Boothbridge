@@ -50,7 +50,7 @@ class AudioCheck(QDialog):
         super().__init__(parent)
         self.setWindowTitle(tr("Verify audio files"))
         self.resize(980, 580)
-        self.paths = [track.path for track in unique_tracks(nodes)]
+        self.paths = [track.path for track in unique_tracks(nodes) if track.path]
         self.job = None
         self.source = QComboBox()
         self.source.addItems(

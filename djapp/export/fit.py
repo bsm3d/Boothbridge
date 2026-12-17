@@ -57,7 +57,11 @@ def text(value, limit: int = NAME) -> str:
     s = value if isinstance(value, str) else str(value)
     if s.isascii() and len(s) <= limit and "\x00" not in s:
         return s
-    return _SURROGATES.sub("�", s).replace("\x00", "")[:limit]
+    s = _SURROGATES.sub("�", s).replace("\x00", "")[:limit]
+    if limit >= COMMENT:
+        # the budget of a comment is in UTF-16 units, 2 bytes: a thousand emoji take 4000 and do not fit their page
+        s = s.encode("utf-16-le")[: 2 * limit].decode("utf-16-le", "ignore")
+    return s
 
 # ------------------------------------------------------------
 def whole(value, low: int, high: int) -> int:

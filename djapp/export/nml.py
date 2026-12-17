@@ -13,9 +13,10 @@ from pathlib import PurePosixPath, PureWindowsPath
 
 from .. import keys
 from ..model import GRID, Node, Track, unique_tracks
+from ..mp3time import to_decks
 from ..sources.nml import COLOR_TO_RB
 from .common import clean, copy_tracks, start, where, write_xml
-from .files import Report
+from .files import Report, keep_original
 from .fit import fit
 from .manifest import Manifest
 
@@ -44,7 +45,7 @@ def nml_date(iso: str) -> str:
     return f"{d.year}/{d.month}/{d.day}"
 
 def entry(t: Track, path: str) -> ET.Element:
-    t = fit(t)
+    t = to_decks(fit(t))
     e = ET.Element(
         "ENTRY",
         {
@@ -197,6 +198,7 @@ def export(
     for n in nodes:
         sub.append(node(n, paths))
 
+    keep_original(rep.path, man)
     write_xml(root, rep.path, '<?xml version="1.0" encoding="UTF-8" standalone="no" ?>')
     if man:
         man.add(rep.path)

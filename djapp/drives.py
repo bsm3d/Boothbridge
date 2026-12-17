@@ -521,7 +521,8 @@ def do_format(d: Drive, label: str, progress) -> str:
 def check(d: Drive) -> Drive:
     for now in list_drives():
         if now.id == d.id:
-            if now.size != d.size or now.serial != d.serial:
+            # many keys have no serial: what they hold must be what was shown as well
+            if (now.size, now.serial, now.volumes) != (d.size, d.serial, d.volumes):
                 raise OSError(
                     tr("The drive changed since it was listed, list the drives again")
                 )

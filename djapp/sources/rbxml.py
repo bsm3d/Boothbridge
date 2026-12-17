@@ -11,7 +11,8 @@ from urllib.parse import unquote, urlparse
 import defusedxml.ElementTree as ET
 
 from .. import keys
-from ..model import CUE, FADE_IN, FADE_OUT, LOAD, LOOP, Cue, Node, Track
+from ..model import CUE, FADE_IN, FADE_OUT, LOAD, LOOP, Cue, Node, Track, unique_tracks
+from ..mp3time import to_audio
 from . import (
     MAX_CUES,
     MAX_NODES,
@@ -99,6 +100,10 @@ def read_track(el: ET.Element) -> Track:
         first = position(tempo.get("Inizio"))
         if first is not None:
             t.grid = first * 1000
+            # Battito is the place in the bar of the beat at Inizio, the grid is a first beat of a bar
+            bpm, beat = num(tempo.get("Bpm")), num(tempo.get("Battito"))
+            if 20 <= bpm <= 400 and beat in (2, 3, 4):
+                t.grid += (5 - beat) * 60000 / bpm
 
     for pm in el.findall("POSITION_MARK"):
         start = position(pm.get("Start"))
@@ -201,5 +206,7 @@ def load(
 
     top = root.find("PLAYLISTS/NODE")
     nodes = read_nodes(top, by_id, by_loc, keyed) if top is not None else []
+    for t in unique_tracks(nodes):
+        to_audio(t)
     cb(100, f"{len(by_id)} tracks")
     return nodes

@@ -12,6 +12,7 @@ import os
 import threading
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from pathlib import Path
 
 from ...model import Node, Track, playlists
 from ...sources import check_size, key
@@ -146,8 +147,18 @@ def backup(db: str) -> str:
     with open(db, "rb") as handle:
         content = handle.read()
     copy_path = db + ".bak"
+    # attention -> bug = a damaged database replaced the good copy: it goes beside it instead
+    if os.path.isfile(copy_path) and not readable(content) and readable(Path(copy_path).read_bytes()):
+        copy_path += ".damaged"
     write_atomic(copy_path, content)
     return copy_path
+
+def readable(content: bytes) -> bool:
+    try:
+        pdbread.read(content)
+    except pdbread.PdbError:
+        return False
+    return True
 
 def count_playlists(nodes: list[Node]) -> int:
     return sum(1 for _ in playlists(nodes))

@@ -15,6 +15,7 @@ import threading
 import time
 
 from ..model import CUE, LOAD, LOOP, Node, Track
+from ..mp3time import mixxx_shift
 from .common import copy_tracks, start, where
 from .files import Report
 from .fit import NAME, fit, text
@@ -270,6 +271,7 @@ def color_of(c, default: int) -> int:
 # place in Mixxx and are left out
 def cue_rows(t: Track) -> list[tuple]:
     per_ms = 2 * (t.samplerate or 44100) / 1000
+    shift = mixxx_shift(t)
     rows, slots, main = [], set(), False
     for c in sorted(t.cues, key=lambda c: (c.hotcue < 0, c.hotcue, c.start)):
         if c.kind not in (CUE, LOAD, LOOP):
@@ -278,7 +280,7 @@ def cue_rows(t: Track) -> list[tuple]:
             continue
         hot = max(-1, c.hotcue)
         label = text(c.name, NAME).replace("\x00", "")
-        pos = max(0.0, c.start) * per_ms
+        pos = (max(0.0, c.start + shift) if c.start > 0 else 0.0) * per_ms
         if c.is_loop:
             if hot >= 0 and hot in slots:
                 continue

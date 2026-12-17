@@ -8,6 +8,7 @@ from __future__ import annotations
 import sqlite3
 
 from ..model import CUE, LOAD, LOOP, Cue, Node, Track
+from ..mp3time import from_mixxx
 from . import Progress, index_folder, num, position, relocate, sqlite_uri
 
 # Mixxx cue types: 1 hotcue, 2 main cue, 4 loop, 5 jump, 6 intro, 7 outro
@@ -101,6 +102,8 @@ def load(
             t.path = relocate(t.path, found)
             tracks[r["id"]] = t
         read_cues(con, tracks)
+        for t in tracks.values():
+            from_mixxx(t)
 
         out = []
         # hidden 0 = user playlists, the others are Auto DJ and the history

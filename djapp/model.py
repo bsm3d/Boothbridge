@@ -66,6 +66,7 @@ class Track:
 
     cues: list[Cue] = field(default_factory=list)
     grid: float | None = None  # first beat, ms
+    lead: float = 0.0  # ms Traktor and rekordbox count before the audio of an MP3, see mp3time.py
     audio_id: str = ""  # Traktor AUDIO_ID, stable across relocations
     locked: bool = False
 

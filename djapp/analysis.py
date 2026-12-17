@@ -272,12 +272,15 @@ def shrink(a, n: int):
 
 # ------------------------------------------------------------
 class Audio:
-    def __init__(self, path: str, detail: int = DETAIL):
+    # lead: seconds of silence put in front, for a player that counts them
+    def __init__(self, path: str, detail: int = DETAIL, lead: float = 0.0):
         y, self.rate, self.frames = decode(path)
         self.ok = y is not None and len(y) > self.rate // detail
         if not self.ok:
             self.seconds = 0.0
             return
+        if lead > 0:
+            y = np.concatenate((np.zeros(round(lead * self.rate), dtype=y.dtype), y))
         self.seconds = len(y) / self.rate
         lo_sos, hi_sos = filters(self.rate)
         n = max(1, round(self.seconds * detail))

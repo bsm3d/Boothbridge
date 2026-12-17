@@ -355,7 +355,8 @@ def test_itunes_second_export_overwrites_the_file(tmp_path):
     first = plistlib.loads((out / "Library.xml").read_bytes())
     run("itunes", nodes, out)
     second = plistlib.loads((out / "Library.xml").read_bytes())
-    assert files_of(out) == ["Library.xml"]
+    # called without a manifest, the writer cannot know the file is its own and keeps it
+    assert files_of(out) == ["Library.xml", "Library.xml.bak"]
     # the identifiers stay the same so that a program matching them sees the same things
     assert [p["Playlist Persistent ID"] for p in first["Playlists"]] == [
         p["Playlist Persistent ID"] for p in second["Playlists"]

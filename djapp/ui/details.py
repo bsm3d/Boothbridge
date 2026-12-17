@@ -170,7 +170,21 @@ class Table(QTreeWidget):
         md.setUrls([QUrl.fromLocalFile(p) for p in paths])
         d = QDrag(self)
         d.setMimeData(md)
-        d.exec(Qt.MoveAction | Qt.CopyAction)
+        d.exec(Qt.CopyAction)
+
+    # attention -> bug = InternalMove needs a drag that offers Move, and Explorer then MOVES the audio files
+    # out of the library. The drag offers Copy only and the rows are moved here
+    def move_rows(self, pos):
+        target = self.itemAt(pos)
+        if target is not None and pos.y() > self.visualItemRect(target).center().y():
+            target = self.itemBelow(target)
+        rows = sorted(self.selectedItems(), key=self.indexOfTopLevelItem)
+        while target is not None and target in rows:
+            target = self.itemBelow(target)
+        for it in rows:
+            self.takeTopLevelItem(self.indexOfTopLevelItem(it))
+        at = self.topLevelItemCount() if target is None else self.indexOfTopLevelItem(target)
+        self.insertTopLevelItems(at, rows)
 
     def outside(self, e) -> bool:
         return e.source() is not self and e.mimeData().hasUrls()
@@ -194,10 +208,13 @@ class Table(QTreeWidget):
                 [u.toLocalFile() for u in e.mimeData().urls() if u.isLocalFile()]
             )
             return
-        if self.dropIndicatorPosition() == QAbstractItemView.OnItem:
+        if e.source() is not self or self.dropIndicatorPosition() == QAbstractItemView.OnItem:
             e.ignore()
             return
-        super().dropEvent(e)
+        self.move_rows(e.position().toPoint())
+        # Copy: the rows are already moved, nothing is left for the drag to remove
+        e.setDropAction(Qt.CopyAction)
+        e.accept()
         self.moved.emit()
 
 # ----------------------------------------------------
@@ -301,7 +318,7 @@ class PlaylistWindow(QWidget):
         self.table.setColumnWidth(C_TAG, max(WIDTHS[C_TAG], tag_width))
         self.table.setRootIsDecorated(False)
         self.table.setAlternatingRowColors(True)
-        self.table.setDragDropMode(QAbstractItemView.InternalMove)
+        self.table.setDragDropMode(QAbstractItemView.DragDrop)
         self.table.header().setSectionsClickable(True)
         self.table.header().sectionClicked.connect(self.sort_by)
         self.table.itemClicked.connect(self.clicked)
@@ -820,6 +837,10 @@ class PlaylistWindow(QWidget):
         self.refresh_history()
         self.where.clear()
         self.fill()
+        # an open cue editor still holds the cues from before the reload
+        for timeline in self.findChildren(Timeline):
+            timeline.refresh_beatgrid()
+            timeline.fill()
         self.player.tracks = self.node.tracks
         current = self.current()
         if current is not None:
@@ -987,7 +1008,9 @@ class PlaylistWindow(QWidget):
             nonlocal before
             after = self.fields_of(t)
             if after != before:
-                self.push(("fields", t, before, after))
+                # only what this edit changed: undo must not revert what another window did since
+                keys = [k for k in after if after[k] != before[k]]
+                self.push(("fields", t, {k: before[k] for k in keys}, {k: after[k] for k in keys}))
                 before = after
             self.sync_cues(push=False)  # a tempo change made there is part of this step
             self.engine.metadata_changed.emit(t)

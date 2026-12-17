@@ -13,6 +13,7 @@ import os
 from urllib.parse import unquote, urlparse
 
 from ..model import Node, Track
+from ..mp3time import to_audio
 from . import (
     MAX_NODES,
     MAX_REFS,
@@ -210,6 +211,7 @@ def read_library(path: str, name: str, cb, found) -> tuple[dict, dict[str, Track
                 for ident, t in raw.values():
                     if t is not None:
                         t.path = found(t.path)
+                        to_audio(t)
                         tracks[ident] = t
                 cb(60, f"{len(tracks)} tracks")
             elif role == "trackkey":

@@ -127,6 +127,8 @@ def available_suites() -> list[tuple[str, str]]:
         "test_pdb_edge_cases": "Base CDJ : listes imbriquées, vides, émoji, textes très longs, plus de 65535 morceaux",
         "test_i18n": "Langues : mécanique des traductions, catalogues complets en fr, de, es et zh",
         "test_export_mixxx": "Export Mixxx : base neuve, playlists, cues, refus d'une base existante",
+        "test_review_fixes": "Relectures : Engine, VirtualDJ, Battito, listes exportées, clé changée, glisser-déposer, sauvegarde",
+        "test_mp3time": "Début des MP3 : positions Traktor, rekordbox et Mixxx calées sur le son",
         "test_export_lists": "Exports CSV, JSON, PLS et XSPF : fichiers bien formés, tableur protégé",
         "test_review_exports": "Relecture des exports : refus Mixxx, dossier relatif, tableur, noms de formats",
         "test_export_vdj_itunes":"Exports VirtualDJ et iTunes XML : playlists, dossiers, noms difficiles",

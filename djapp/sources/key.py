@@ -15,7 +15,8 @@ import re
 from dataclasses import dataclass, field
 
 from .. import keys
-from ..model import CUE, LOOP, Cue, Node, Track
+from ..model import CUE, LOOP, Cue, Node, Track, unique_tracks
+from ..mp3time import to_audio
 from . import Progress, check_size, relocator
 
 log = logging.getLogger(__name__)
@@ -328,4 +329,7 @@ def load(
             "tracks of the database that are in no playlist, not loaded: %d",
             got.unlisted,
         )
+    # the key holds rekordbox positions. The merge reads through read() and keeps them
+    for t in unique_tracks(got.nodes):
+        to_audio(t)
     return got.nodes

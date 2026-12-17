@@ -172,7 +172,7 @@ def read_m3u(path: str, by_path: dict[str, Track], found) -> list[Track]:
     base = os.path.dirname(path)
     for line in read_text(path).splitlines():
         line = line.strip()
-        if not line or line.startswith("#"):
+        if not line or line.startswith("#") or "://" in line:
             continue
         p = line if os.path.isabs(line) else os.path.normpath(os.path.join(base, line))
         t = by_path.get(os.path.normcase(p))
@@ -248,6 +248,10 @@ def load(
             for event, el in s:
                 if event == "end" and el.tag == "Song":
                     t = read_song(el)
+                    # netsearch:// and the like are streams, there is no file
+                    if "://" in t.path:
+                        s.release()
+                        continue
                     s.count("tracks", 1, MAX_TRACKS)
                     s.count("cue points", len(t.cues), MAX_CUES)
                     key = os.path.normcase(t.path)
@@ -268,7 +272,7 @@ def load(
         )
 
     nodes = []
-    for sub in ("Playlists", "Folders"):
+    for sub in ("MyLists", "Playlists", "Folders"):
         d = os.path.join(home, sub)
         if os.path.isdir(d):
             kids = read_dir(d, by_path, found)

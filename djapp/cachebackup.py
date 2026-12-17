@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import errno
 import hashlib
 import json
@@ -21,7 +22,6 @@ from datetime import datetime
 from pathlib import Path
 
 from . import VERSION
-from .backup import MAX_RATIO
 from .backup import verify as check_sidecar
 from .export.cdj.usb import ANLZ_VERSION
 from .export.files import Cancelled
@@ -44,6 +44,9 @@ MAX_TOTAL = 64 << 30
 MAX_DIRECTORY = 64 << 20
 # small files compress very well (zero padding), only a big one with a huge ratio is a bomb
 BIG = 1 << 20
+# attention -> bug = 100 to 1 refused the waveform of a silent track (about 1000 to 1), and with it the whole backup.
+# deflate cannot pass 1032 to 1: only a size that lies goes beyond
+MAX_RATIO = 1100
 SPARE = 256 << 20
 CHUNK = 1 << 20
 
@@ -211,9 +214,16 @@ def create(cache, dest, progress=None, cancel=None) -> Result:
         checksum = digest_of(temp, check)
         check()
         side = str(target) + ".sha256"
-        # an old checksum must not stay next to a new archive
+        # an old checksum must not stay next to a new archive, and comes back when the old archive stays
+        old = Path(side).read_bytes() if os.path.isfile(side) else None
         Path(side).unlink(missing_ok=True)
-        os.replace(temp, target)
+        try:
+            os.replace(temp, target)
+        except OSError:
+            if old is not None:
+                with contextlib.suppress(OSError):
+                    write_atomic(side, old)
+            raise
         try:
             write_atomic(side, f"{checksum} *{target.name}\n".encode())
         except OSError as e:
@@ -243,19 +253,24 @@ def declared(path):
         if i < 0 or len(tail) - i < 22:
             raise ValueError("This file is not a ZIP archive")
         count, size = struct.unpack("<HL", tail[i + 10 : i + 16])
-        if count == 0xFFFF or size == 0xFFFFFFFF:
-            at = end - len(tail) + i - 20
-            if at < 0:
-                raise ValueError("Invalid ZIP64 directory")
+        # attention -> bug = ZipFile follows a ZIP64 record whenever its locator is there, saturated fields or not: a
+        # small classic count hid millions of entries. The record is looked for where ZipFile looks for it
+        at = end - len(tail) + i - 20
+        locator = b""
+        if at >= 0:
             f.seek(at)
             locator = f.read(20)
-            if len(locator) != 20 or locator[:4] != b"PK\x06\x07":
-                raise ValueError("Invalid ZIP64 directory")
-            f.seek(struct.unpack("<Q", locator[8:16])[0])
+        if locator[:4] == b"PK\x06\x07":
+            f.seek(min(struct.unpack("<Q", locator[8:16])[0], end))
             record = f.read(56)
+            if record[:4] != b"PK\x06\x06" and at >= 56:
+                f.seek(at - 56)
+                record = f.read(56)
             if len(record) != 56 or record[:4] != b"PK\x06\x06":
                 raise ValueError("Invalid ZIP64 directory")
             count, size = struct.unpack("<QQ", record[32:48])
+        elif count == 0xFFFF or size == 0xFFFFFFFF:
+            raise ValueError("Invalid ZIP64 directory")
     if count > MAX_FILES + 1 or size > MAX_DIRECTORY:
         raise ValueError("The ZIP holds too many entries to be a cache backup")
 

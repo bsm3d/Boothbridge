@@ -37,6 +37,11 @@ class AudioCheckUITests(unittest.TestCase):
             self.app.processEvents()
             self.fail("Verification did not finish within five seconds")
 
+    def test_a_track_without_a_path_is_not_checked(self):
+        panel = AudioCheck([Node(kind="playlist", name="Test", tracks=[Track(title="no file"), Track(path="a.wav")])])
+        self.assertEqual(panel.paths, ["a.wav"])
+        panel.deleteLater()
+
     def test_both_modes_and_folder(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "audio.wav"

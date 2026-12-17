@@ -28,6 +28,7 @@ from PySide6.QtWidgets import (
 from ..i18n import tr
 from ..model import Cue, Track
 from . import cuehistory, theme
+from .waveform import COLS, HI_PER_SEC
 
 MINUTE = 60000.0
 MIN_SPAN = 500.0  # ms, the closest zoom (1 ms detail per column)
@@ -119,7 +120,7 @@ def paint_wave(
         _pix[k] = (wave, pm)
     p.drawPixmap(int(rect.left()), int(rect.top()), pm)
 
-# a..b is the visible part of the wave, 0..1
+# a..b is the visible part of the wave, 0..1. Past 1 there is no audio left, nothing is drawn
 def draw_wave(
     p: QPainter, rect: QRectF, wave, mode: str, a: float = 0.0, b: float = 1.0
 ):
@@ -133,10 +134,9 @@ def draw_wave(
     arr = np.asarray(wave, dtype=np.float32)
     n = len(arr)
     seg = arr[: max(1, min(n, int(np.ceil(b * n))))]
-    starts = np.minimum(
-        np.floor(np.linspace(a * n, b * n, w + 1)[:-1]).astype(np.intp), len(seg) - 1
-    )
-    m = np.maximum.reduceat(seg, starts, axis=0)
+    at = np.floor(np.linspace(a * n, b * n, w + 1)[:-1]).astype(np.intp)
+    m = np.maximum.reduceat(seg, np.minimum(at, len(seg) - 1), axis=0)
+    m[at >= n] = 0
     lo, mi, hi = m[:, 0], m[:, 1], m[:, 2]
     if mode == "Blue":
         r, g, bl = 0.2 + 0.6 * hi, 0.4 + 0.5 * hi, np.ones(w)
@@ -288,6 +288,14 @@ class ZoomWave(QWidget):
         self.hi = arr
         self.update()
 
+    # attention -> bug = the detailed wave was stretched over the length of the library, and a Mixxx MP3 counts 32 ms
+    # of padding: a hit at 6:40 was drawn 30 ms late. It has one column per ms of audio, so its own length is the right one.
+    # A wave of COLS columns is a sound too short for that
+    def length_of(self, src) -> float:
+        if src is None or src is not self.hi or len(src) <= COLS:
+            return self.dur
+        return len(src) * 1000 / HI_PER_SEC
+
     @property
     def zoomed(self) -> bool:
         return self.dur > 0 and 0 < self.span < self.dur - 1
@@ -356,8 +364,9 @@ class ZoomWave(QWidget):
             return
         span = self.span or self.dur
         src = self.hi if self.zoomed and self.hi is not None else self.wave
+        length = self.length_of(src)
         paint_wave(
-            p, wr, src, self.mode, self.start / self.dur, (self.start + span) / self.dur
+            p, wr, src, self.mode, self.start / length, (self.start + span) / length
         )
         p.save()
         p.setClipRect(main)

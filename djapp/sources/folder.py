@@ -15,6 +15,7 @@ import re
 
 from .. import keys, tags
 from ..model import Node, Track
+from ..mp3time import to_audio
 from . import Progress, is_audio, is_link, num, walk
 
 BPM_RANGE = (40.0, 300.0)
@@ -48,6 +49,7 @@ def make_track(path: str) -> Track:
         t.bpm = bpm
     t.key = keys.parse(raw.get("key", ""))
     tags.fill(t)
+    to_audio(t)
     return t
 
 # ----------------------------------------------------------

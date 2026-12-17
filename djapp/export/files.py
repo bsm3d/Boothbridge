@@ -10,6 +10,7 @@ import hashlib
 import os
 import queue
 import re
+import shutil
 import sys
 import threading
 import time
@@ -366,3 +367,12 @@ def copy_all(
 
 def present(t: Track) -> bool:
     return bool(t.path) and os.path.isfile(t.path)
+
+# ----------------------------------------------------------------
+# collection.nml, rekordbox.xml and Library.xml are the names the programs give their own list: an
+# export into that folder must not destroy it. The file replaced by the first export there is kept. man knows the files the last export wrote: those, left as they were, are not
+def keep_original(path: str, man: Manifest | None = None):
+    kept = path + ".bak"
+    if os.path.isfile(path) and not os.path.lexists(kept) and not (man and man.known(path)):
+        shutil.copy2(path, kept + ".tmp")
+        replace(kept + ".tmp", kept)
