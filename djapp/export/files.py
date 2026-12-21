@@ -6,6 +6,8 @@
 from __future__ import annotations
 
 import contextlib
+import ctypes
+import errno
 import hashlib
 import os
 import queue
@@ -100,6 +102,43 @@ def removable(path: str) -> bool:
     root = os.path.splitdrive(os.path.abspath(path))[0] + "\\"
     return ctypes.windll.kernel32.GetDriveTypeW(root) == 2
 
+# a disk with moving heads (a hard disk, in the PC or in a USB box), which Windows calls a disk that "incurs a seek penalty".
+# Two copies at once on it make the heads travel between them; one copy at a time is faster. False when it cannot be told:
+# a flash disk, a network path, a volume Windows does not answer for
+def has_heads(path: str) -> bool:
+    if sys.platform != "win32":
+        return False
+    drive = os.path.splitdrive(os.path.abspath(path))[0]
+    return len(drive) == 2 and drive[1] == ":" and _heads(drive[0].upper())
+
+# not kept in memory: a drive letter changes hands when a key or a box is plugged in or out
+def _heads(letter: str) -> bool:
+    from ctypes import wintypes
+
+    k = ctypes.WinDLL("kernel32", use_last_error=True)
+    k.CreateFileW.restype = ctypes.c_void_p
+    k.CreateFileW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD, wintypes.DWORD, ctypes.c_void_p]
+    k.DeviceIoControl.argtypes = [ctypes.c_void_p, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD, ctypes.POINTER(wintypes.DWORD), ctypes.c_void_p]
+    k.CloseHandle.argtypes = [ctypes.c_void_p]
+    # no access rights asked: the volume is only questioned
+    h = k.CreateFileW(f"\\\\.\\{letter}:", 0, 3, None, 3, 0, None)
+    if h in (None, ctypes.c_void_p(-1).value):
+        return False
+    try:
+        # STORAGE_PROPERTY_QUERY: StorageDeviceSeekPenaltyProperty (7), PropertyStandardQuery (0), one byte of extra
+        query = (ctypes.c_ubyte * 12)(7, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+        # DEVICE_SEEK_PENALTY_DESCRIPTOR: version, size, IncursSeekPenalty
+        answer = (ctypes.c_ubyte * 12)()
+        got = wintypes.DWORD()
+        if not k.DeviceIoControl(h, 0x2D1400, query, 12, answer, 12, ctypes.byref(got), None) or got.value < 9:
+            return False
+        return answer[8] != 0
+    finally:
+        k.CloseHandle(h)
+
+def same_drive(a: str, b: str) -> bool:
+    return os.path.splitdrive(os.path.abspath(a))[0].upper() == os.path.splitdrive(os.path.abspath(b))[0].upper()
+
 # --------------------------------
 def same_file(a: str, b: str) -> bool:
     try:
@@ -142,6 +181,31 @@ def _todo(jobs) -> int:
             pass
     return n
 
+# the first and the last 4 KB of both files are the same. A copy cut by a pulled key or a power failure keeps its size but
+# is zeros where the data never reached the disk, and the end is the part that comes last
+END = 4096
+
+def ends_match(src: str, dst: str, size: int) -> bool:
+    try:
+        with open(src, "rb") as a, open(dst, "rb") as b:
+            for at in (0, max(0, size - END)):
+                a.seek(at)
+                b.seek(at)
+                if a.read(END) != b.read(END):
+                    return False
+    except OSError:
+        return False
+    return True
+
+# the data of a file is on the disk before it takes its name. Some systems cannot be asked (a share): that is not a failure
+def flushed(f):
+    f.flush()
+    try:
+        os.fsync(f.fileno())
+    except OSError as e:
+        if e.errno not in (errno.EINVAL, errno.ENOTSUP):
+            raise
+
 # ----------------------------------------------------------
 # (True, sha) when dst is already a good copy. The sha is None when it was trusted
 # without reading, the manifest then keeps what it knows
@@ -150,10 +214,11 @@ def _already(src: str, dst: str, size: int, verify: bool) -> tuple[bool, str | N
     # it. Nothing to copy
     if same_file(src, dst):
         return True, sha256_file(dst) if verify else None
-    # same size already there: a previous export, trusted unless verifying
+    # same size already there: a previous export, trusted unless verifying. Its two ends are looked at: a copy that was
+    # cut keeps its size and is written again
     if os.path.exists(dst) and os.path.getsize(dst) == size:
         if not verify:
-            return True, None
+            return ends_match(src, dst, size), None
         sha = sha256_file(dst)
         if sha256_file(src) == sha:
             return True, sha
@@ -180,6 +245,7 @@ def copy_one(src: str, dst: str, verify: bool, man: Manifest | None = None) -> i
                     break
                 h.update(b)
                 fo.write(b)
+            flushed(fo)
         replace(tmp, dst)
     except BaseException:
         with contextlib.suppress(OSError):
@@ -296,6 +362,7 @@ def copy_pipelined(
             elif kind == "end":
                 if failed is None:
                     try:
+                        flushed(fo)
                         fo.close()
                         fo = None
                         replace(tmp, dst)
@@ -344,11 +411,14 @@ def copy_all(
     progress=None,
     man: Manifest | None = None,
 ) -> list[str]:
-    if jobs and removable(jobs[0][1]):
+    heads = bool(jobs) and has_heads(jobs[0][1])
+    # a key, or a disk with moving heads that is not the one the audio is read from: one writer, one reader ahead
+    if jobs and (removable(jobs[0][1]) or (heads and not same_drive(jobs[0][0], jobs[0][1]))):
         return copy_pipelined(jobs, verify, cancel, progress, man)
     errors, done, written = [], 0, 0
     todo = _todo(jobs)
-    workers = 4
+    # on one disk with moving heads, reading and writing at once makes the heads travel: one file at a time
+    workers = 1 if heads else 4
     t0 = time.monotonic()
     with ThreadPoolExecutor(workers) as pool:
         futs = {pool.submit(copy_one, s, d, verify, man): (s, d) for s, d in jobs}

@@ -122,7 +122,7 @@ class WavePaceTests(unittest.TestCase):
     def test_the_caches_are_made_again(self):
         self.assertEqual(waveform.WAVE_VERSION, 2)
         self.assertEqual(usb.ANLZ_VERSION, 9)
-        self.assertEqual(native.VERSION, 3)
+        self.assertEqual(native.VERSION, 4)
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "a.wav"
             path.write_bytes(b"x")

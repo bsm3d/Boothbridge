@@ -154,6 +154,9 @@ def write_atomic(path: str, data: bytes):
     try:
         with open(tmp, "wb") as f:
             f.write(data)
+            # the data is on the disk before the name changes: a cut of the power leaves the old file, not an empty one
+            f.flush()
+            os.fsync(f.fileno())
         replace(tmp, path)
     except BaseException:
         # Fix erreur = a full drive or a pulled key left a .tmp file next to what was kept
@@ -349,12 +352,7 @@ class Check:
         if self.error:
             return self.error
         lines = []
-        for category in (
-            "Audio",
-            "Artwork",
-            "Pioneer database / analysis",
-            "Other files",
-        ):
+        for category in CATEGORIES:
             total = self.category_totals.get(category, 0)
             if total:
                 lines.append(
@@ -382,9 +380,23 @@ def file_category(rel: str) -> str:
         return "Audio"
     if parts[:2] == ["pioneer", "artwork"]:
         return "Artwork"
+    # the settings the players read (MYSETTING.DAT and the others), written beside the database
+    if parts[0] == "pioneer" and len(parts) == 2 and parts[1] in SETTINGS_FILES:
+        return "Preference files"
     if player_mutable(rel):
         return "Pioneer database / analysis"
     return "Other files"
+
+# the order the files are read back in, and what the message calls each kind
+CATEGORIES = ("Audio", "Artwork", "Pioneer database / analysis", "Preference files", "Other files")
+WORDS = {
+    "Audio": "audio files",
+    "Artwork": "cover pictures",
+    "Pioneer database / analysis": "database and analysis files",
+    "Preference files": "preference files",
+    "Other files": "other files",
+}
+SETTINGS_FILES = frozenset(n.casefold() for n in ("MYSETTING.DAT", "MYSETTING2.DAT", "DJMMYSETTING.DAT", "DEVSETTING.DAT"))
 
 # ----------------------------------------
 # only known player-written database and analysis locations
@@ -419,12 +431,21 @@ def verify(
         res.error = f"No {NAME} in {base}, export again to create it."
         return res
     res.created = data.get("created", "")
-    files = data["files"]
+    # the audio first, then the rest, each kind with its own count in the message
+    files = dict(sorted(data["files"].items(), key=lambda kv: CATEGORIES.index(file_category(kv[0]))))
     res.total = len(files)
     todo = sum(e["size"] for e in files.values())
+    per = {}
+    for rel in files:
+        per[file_category(rel)] = per.get(file_category(rel), 0) + 1
+    seen = {}
     done, t0 = 0, time.monotonic()
-    for i, (rel, e) in enumerate(files.items()):
+    phase = getattr(progress, "phase", None)
+    if phase:
+        phase("verify")
+    for rel, e in files.items():
         category = file_category(rel)
+        seen[category] = seen.get(category, 0) + 1
         res.category_totals[category] = res.category_totals.get(category, 0) + 1
         p = os.path.join(base, *rel.split("/"))
         if not os.path.isfile(p):
@@ -449,5 +470,5 @@ def verify(
         res.size = done
         dt = time.monotonic() - t0
         rate = f", {done / dt / 1e6:.0f} MB/s" if dt > 1 else ""
-        cb(100 * done // max(1, todo), f"Verifying {i + 1}/{res.total}{rate}")
+        cb(100 * done // max(1, todo), f"Verifying {WORDS[category]} {seen[category]}/{per[category]}{rate}")
     return res

@@ -55,6 +55,7 @@ MAX_ANALYSIS_WORKERS = 8
 COPY_ANALYSE_PERCENT = 90
 PERCENT_ARTWORK = 92
 PERCENT_DATABASE = 96
+PERCENT_SETTINGS = 98
 PERCENT_DONE = 100
 
 # ------------------------------------------------------------
@@ -499,7 +500,7 @@ class _Run:
         count = len(self.items)
         self.say(
             COPY_ANALYSE_PERCENT * finished // total_work,
-            f"Copied {self.copied}/{count}{info}, analysed {self.analysed}/{count}",
+            f"Audio files: copied {self.copied}/{count}{info}, analysed {self.analysed}/{count}",
         )
 
     def on_copied(self, done, total, info=""):
@@ -574,13 +575,13 @@ class _Run:
 
     # ---- step 6
     def write_pictures(self, inherited: dict[int, int]):
-        self.say(PERCENT_ARTWORK, "Artwork...")
+        self.say(PERCENT_ARTWORK, "Writing the cover pictures...")
         keep_artwork(self.items, self.root, inherited, self.man)
         write_artwork(self.items, self.root, self.man, self.old is not None)
 
     # last, the old one is saved beside it first
     def write_database(self) -> tuple[str, bytes]:
-        self.say(PERCENT_DATABASE, "Writing export.pdb...")
+        self.say(PERCENT_DATABASE, "Writing the database (export.pdb)...")
         db_folder = os.path.join(self.root, *DATABASE_DIRS)
         os.makedirs(db_folder, exist_ok=True)
         db_file = os.path.join(db_folder, DATABASE_FILE)
@@ -590,6 +591,7 @@ class _Run:
         return db_file, data
 
     def write_settings(self):
+        self.say(PERCENT_SETTINGS, "Writing the preference files...")
         folder = os.path.join(self.root, PIONEER_DIR)
         reference.copy_settings(folder, self.player)
         chosen = reference.parse_choices(self.player)

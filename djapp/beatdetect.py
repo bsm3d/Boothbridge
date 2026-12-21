@@ -13,6 +13,7 @@ import logging
 import math
 from dataclasses import dataclass
 
+from . import native
 from .export.files import Cancelled
 
 log = logging.getLogger(__name__)
@@ -246,19 +247,28 @@ def refine_scan(flux, period: float):
     # rounded up so a frame that sits exactly on a bin edge stays in the upper bin, as in floats
     bits = min(36, 62 - (len(flux) * PHASE_BINS).bit_length())
 
+    def step_of(candidate):
+        return math.ceil((1 << bits) * PHASE_BINS / candidate)
+
     def score(candidate):
-        step = math.ceil((1 << bits) * PHASE_BINS / candidate)
-        np.multiply(positions, step, out=indices)
+        np.multiply(positions, step_of(candidate), out=indices)
         np.right_shift(indices, bits, out=indices)
         np.remainder(indices, PHASE_BINS, out=indices)
         return concentration(np.bincount(indices, weights=flux, minlength=PHASE_BINS))
 
+    # the native core makes the histograms of all the candidates in one call, the same sums to the last bit
+    def scores_of(candidates):
+        hists = native.phase_hist(flux, bits, PHASE_BINS, [step_of(c) for c in candidates])
+        if hists is None:
+            return [score(c) for c in candidates]
+        return [concentration(h) for h in hists]
+
     candidates = period / (1 + np.linspace(-REFINE_SPAN, REFINE_SPAN, 121))
-    scores = [score(p) for p in candidates]
+    scores = scores_of(candidates)
     best = candidates[int(np.argmax(scores))]
     spread = candidates[1] / candidates[0] - 1
     fine = best / (1 + np.linspace(-spread, spread, 41))
-    fine_scores = [score(p) for p in fine]
+    fine_scores = scores_of(fine)
     index = int(np.argmax(fine_scores))
     median = float(np.median(scores))
     return (

@@ -130,7 +130,7 @@ def begin(nodes, out, copy, verify, cb, cancel, man) -> tuple[Report, dict]:
             out,
             rep,
             verify,
-            lambda i, n, note="": cb(90 * i // n, f"Copying {i}/{n} {note}".strip()),
+            lambda i, n, note="": cb(90 * i // n, f"Copying audio files {i}/{n} {note}".strip()),
             cancel,
             man,
         )

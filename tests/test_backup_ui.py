@@ -230,7 +230,7 @@ class BackupUITests(unittest.TestCase):
         tools = {action.text().replace("&", ""): action for action in menus["Tools"].actions()
                  if not action.isSeparator()}
         self.assertEqual(set(file_actions), {"Open project / collection...", "New playlist...", "Open a music folder...", "Open an Engine DJ library...",
-                                            "Open a CDJ USB key...", "Save the project", "Save the project as...",
+                                            "Open a CDJ USB key...", "Save the project", "Save the project as...", "Open an automatic copy of the project...",
                                             "Convert", "Exit"})
         self.assertEqual(file_actions["Open project / collection..."].shortcut().toString(), "Ctrl+O")
         self.assertEqual(file_actions["Open a CDJ USB key..."].shortcut().toString(), "Ctrl+Shift+K")

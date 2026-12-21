@@ -39,10 +39,23 @@ def stop_all(ms: int = 5000) -> bool:
             stopped = False
     return stopped
 
+# what a job hands to its function as progress: called with (percent, message), and .phase(name) starts a stage
+class Say:
+    def __init__(self, job):
+        self.job = job
+
+    def __call__(self, pct, msg):
+        self.job.progress.emit(pct, msg)
+
+    def phase(self, name):
+        self.job.phase.emit(name)
+
 # --------------------------------------------------------------
 # runs fn(progress=..., cancel=...) away from the GUI, reports through signals
 class Job(QThread):
     progress = Signal(int, str)
+    # a job with two stages says when the second one starts ("verify"): the window shows a gauge for each
+    phase = Signal(str)
     done = Signal(object)
     failed = Signal(str)
     cancelled = Signal()
@@ -64,7 +77,7 @@ class Job(QThread):
     def run(self):
         try:
             res = self.fn(
-                *self.args, progress=self.progress.emit, cancel=self.stop, **self.kw
+                *self.args, progress=Say(self), cancel=self.stop, **self.kw
             )
         except Cancelled:
             self.cancelled.emit()

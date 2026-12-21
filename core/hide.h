@@ -20,6 +20,7 @@
 #define bb_anlz_build q3
 #define bb_fold q4
 #define bb_bands q5
+#define bb_phase_hist q6
 
 // ---- numbers: v is stored xored with MASK and put back through a volatile read, so that
 // the compiler cannot fold it into the instruction

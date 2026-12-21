@@ -24,7 +24,7 @@ NAME = (
     if sys.platform == "darwin"
     else "libfastcore.so"
 )
-VERSION = 3
+VERSION = 4
 MAX_OUTPUT = 1 << 30
 N_TABLES = 20
 PAGE = 4096
@@ -39,6 +39,7 @@ NAMES = {
     "bb_anlz_build": "q3",
     "bb_fold": "q4",
     "bb_bands": "q5",
+    "bb_phase_hist": "q6",
 }
 
 # ------------------------------------------------------------
@@ -184,6 +185,16 @@ def load():
             ctypes.c_void_p,
             ctypes.c_void_p,
         ]
+        lib.bb_phase_hist.restype = ctypes.c_int32
+        lib.bb_phase_hist.argtypes = [
+            ctypes.c_void_p,
+            ctypes.c_int64,
+            ctypes.c_int32,
+            ctypes.c_int32,
+            ctypes.c_void_p,
+            ctypes.c_int64,
+            ctypes.c_void_p,
+        ]
         return lib
     # AttributeError: a build with other export names
     except (OSError, AttributeError) as e:
@@ -305,6 +316,26 @@ def bands(y, lo_sos, hi_sos, cols: int):
         if status != 1:
             raise RuntimeError(f"Native waveform calculation failed: {status}")
     return out
+
+# ------------------------------------------------------------
+# One histogram of the onset weights per candidate tempo (the phase of each frame in bins, as numpy.bincount sums them), same
+# values as the Python scan to the last bit. steps: the phase step of each candidate. None without the library
+def phase_hist(flux, bits: int, bins: int, steps):
+    if LIB is None:
+        return None
+    import numpy as np
+
+    flux = np.ascontiguousarray(flux, dtype=np.float64)
+    steps = np.ascontiguousarray(steps, dtype=np.int64)
+    if flux.ndim != 1 or steps.ndim != 1 or not 0 < bins <= 4096 or not 0 <= bits <= 62:
+        return None
+    out = np.empty((len(steps), bins), dtype=np.float64)
+    if len(steps) == 0:
+        return out
+    ok = LIB.bb_phase_hist(
+        flux.ctypes.data, len(flux), bits, bins, steps.ctypes.data, len(steps), out.ctypes.data
+    )
+    return out if ok == 1 else None
 
 # ------------------------------------------------------------
 def _u32(v) -> int:

@@ -175,7 +175,7 @@ def export(
             out,
             rep,
             verify,
-            lambda i, n, info="": cb(90 * i // n, f"Copying {i}/{n} {info}".strip()),
+            lambda i, n, info="": cb(90 * i // n, f"Copying audio files {i}/{n} {info}".strip()),
             cancel,
             man,
         )

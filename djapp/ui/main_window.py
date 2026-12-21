@@ -9,6 +9,7 @@ import logging
 import os
 import sys
 import types
+from datetime import datetime
 from functools import partial
 from pathlib import Path
 from time import monotonic
@@ -37,7 +38,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from .. import APP_NAME, VERSION, backup, export, settings, sources
+from .. import APP_NAME, VERSION, autosave, backup, export, settings, sources
 from ..brand import SUPPORT_URL
 from .. import drives
 from ..export import manifest
@@ -67,6 +68,9 @@ from .worker import Job, stop_all
 from .zoomwave import duration_text
 
 log = logging.getLogger(__name__)
+
+# a copy of the unsaved work every five minutes, like Traktor's backups
+AUTOSAVE_MS = 5 * 60 * 1000
 
 PROBE_WAIT = 2000  # ms a read of the key gets to stop when the window closes
 
@@ -178,6 +182,8 @@ def load_job(
             raise ValueError(tr("{path} cannot be opened as a key.", path=path))
     if kind == "project":
         nodes, extra = project.read(path, root, cb)
+        if "recovered_from" not in extra and not autosave.inside(path):
+            autosave.keep_file(path)
     elif kind == "key":
         notes: dict = {}
         nodes = sources.load(path, root, cb, notes)
@@ -200,6 +206,7 @@ class MainWindow(QMainWindow):
         self.nodes: list[Node] = []
         self.project = ""  # the project file the playlists were opened from or saved to
         self.dirty = False
+        self.auto_key = ""  # the copy of the work in memory that the timer keeps up to date
         self.job: Job | None = None
         self.again = False
         self.loading = ""  # the path the running load reads, the Source field may change meanwhile
@@ -268,6 +275,10 @@ class MainWindow(QMainWindow):
         self.key_timer.setInterval(400)
         self.key_timer.timeout.connect(self.probe_key)
         self.out.textChanged.connect(self.out_changed)
+        self.auto_timer = QTimer(self)
+        self.auto_timer.setInterval(AUTOSAVE_MS)
+        self.auto_timer.timeout.connect(self.copy_work)
+        self.auto_timer.start()
 
         self.tree = QTreeWidget()
         self.tree.setHeaderLabels([tr("Playlists"), tr("Tracks"), tr("Duration")])
@@ -343,6 +354,11 @@ class MainWindow(QMainWindow):
 
         self.bar = QProgressBar()
         self.bar.setRange(0, 100)
+        self.verify_bar = QProgressBar()
+        self.verify_bar.setRange(0, 100)
+        self.verify_bar.setFormat(tr("Verification %p%"))
+        self.verify_bar.hide()
+        self.phase = ""
         self.status = QLabel(tr("Ready"))
         self.go = QPushButton(tr("CONVERT"))
         self.go.setObjectName("go")
@@ -362,6 +378,7 @@ class MainWindow(QMainWindow):
         lay.addWidget(self.tree, 1)
         lay.addWidget(self.info)
         lay.addWidget(self.bar)
+        lay.addWidget(self.verify_bar)
         lay.addLayout(run)
         self.setCentralWidget(w)
         self.format_changed(formatbox.name(self.fmt))
@@ -395,6 +412,7 @@ class MainWindow(QMainWindow):
                     "Ctrl+Shift+S",
                     lambda *_: self.save_project(True),
                 ),
+                (tr("Open an automatic &copy of the project..."), None, self.open_copy),
                 None,
                 (tr("Convert"), "Ctrl+Return", self.convert),
                 None,
@@ -756,6 +774,68 @@ class MainWindow(QMainWindow):
     def open_project(self):
         self.open_source()
 
+    # a copy of the work in memory next to the project's other copies. It runs on a timer and before "Discard" throws the
+    # work away, so it never raises
+    def copy_work(self):
+        if not (self.dirty and self.nodes):
+            return
+        try:
+            path, self.auto_key = autosave.snapshot(
+                self.nodes, self.sync(), self.project, self.auto_key
+            )
+        except Exception:
+            log.exception("project copy failed")
+            return
+        if path:
+            log.info("Project copy: %s", path)
+
+    # a copy is opened like any project, but Save never writes into it: the work comes up unsaved and without a file
+    def open_copy(self, *_):
+        title = tr("Open an automatic copy of the project")
+        try:
+            start = str(autosave.folder())
+        except OSError as e:
+            QMessageBox.information(
+                self, title, tr("The folder of the automatic copies is not available:\n{error}", error=e)
+            )
+            return
+        f, _ = QFileDialog.getOpenFileName(
+            self, title, start, tr("Boothbridge projects") + " (*.json)"
+        )
+        if f:
+            if not self.ask_discard():
+                return
+            self.src.setText(f)
+            self.reload()
+
+    # the project file was damaged and a copy was opened in its place
+    def say_recovered(self, path: str, copy: str, part=None):
+        if part:
+            QMessageBox.warning(
+                self,
+                tr("Project repaired"),
+                tr(
+                    "{name} was cut short.\n{tracks} tracks and {lists} playlists could still be read and were opened. The damaged file is kept with the automatic copies. Save the project to keep what was read.",
+                    name=os.path.basename(path),
+                    tracks=part[0],
+                    lists=part[1],
+                ),
+            )
+            return
+        try:
+            when = datetime.fromtimestamp(os.path.getmtime(copy)).strftime("%Y-%m-%d %H:%M")
+        except OSError:
+            when = ""
+        QMessageBox.warning(
+            self,
+            tr("Project repaired"),
+            tr(
+                "{name} was damaged.\nThe last good copy ({when}) was opened instead. Save the project to keep it.",
+                name=os.path.basename(path),
+                when=when,
+            ),
+        )
+
     # ------------------------------------------------
     def save_project(self, ask: bool = False) -> bool:
         if not self.nodes:
@@ -1000,7 +1080,10 @@ class MainWindow(QMainWindow):
         )
         if r == QMessageBox.Save:
             return self.save_project()
-        return r == QMessageBox.Discard
+        if r == QMessageBox.Discard:
+            self.copy_work()
+            return True
+        return False
 
     # ------------------------------------------------
     def apply_project(self, path: str, saved: dict):
@@ -1058,6 +1141,11 @@ class MainWindow(QMainWindow):
         self.go.setEnabled(not on)
         self.stop.setEnabled(on)
         self.tree.setEnabled(not on)
+        self.bar.setVisible(True)
+        self.phase = ""
+        self.verify_bar.setValue(0)
+        self.verify_bar.hide()
+        self.bar.setFormat("%p%")
 
     # ----------------------------------------------------
     # from the button, the menu and the music folder: unsaved edits are not thrown away unasked
@@ -1101,13 +1189,21 @@ class MainWindow(QMainWindow):
         self.key_prev = None
         from_key = bool(saved.get("from_key"))
         path = self.loading
+        unsaved = False
+        from_copy = False
         if sources.detect(path) == "project":
             self.apply_project(path, saved)
             from_key = False
+            if autosave.inside(path):
+                self.project = ""
+                from_copy = unsaved = True
+            elif saved.get("recovered_from"):
+                unsaved = True
         else:
             self.project = ""
         self.key_source = path if from_key else ""
-        self.set_dirty(False)
+        self.auto_key = ""
+        self.set_dirty(unsaved)
         self.fill_tree()
         tracks = unique_tracks(nodes)
         counts = {"playlists": sum(1 for _ in playlists(nodes)), "tracks": len(tracks)}
@@ -1133,7 +1229,15 @@ class MainWindow(QMainWindow):
         log.info(
             "Loaded %s: %d tracks, %d missing", path, len(tracks), missing
         )
-        self.cfg["source_path"] = path
+        if not from_copy:
+            self.cfg["source_path"] = path
+        if saved.get("recovered_from"):
+            QTimer.singleShot(
+                0,
+                lambda: self.say_recovered(
+                    path, saved["recovered_from"], saved.get("recovered_part")
+                ),
+            )
         if missing and not self.root.text() and not from_key:
             QTimer.singleShot(0, lambda: self.ask_root(missing, len(tracks)))
 
@@ -1618,8 +1722,10 @@ class MainWindow(QMainWindow):
         log.info("Export %s to %s", fmt, out)
         self.rerun = None
         self.busy(True)
+        self.bar.setFormat(tr("Export %p%"))
         self.job = Job(export_job, fmt, nodes, out, dict(run_cfg))
         self.job.progress.connect(self.on_progress)
+        self.job.phase.connect(self.on_phase)
         self.job.done.connect(
             lambda rep=None, *_: self.exported(rep, (fmt, nodes, out, run_cfg))
         )
@@ -1640,8 +1746,20 @@ class MainWindow(QMainWindow):
             self.status.setText(tr("Cancelling..."))
 
     def on_progress(self, pct: int, msg: str):
-        self.bar.setValue(pct)
+        (self.verify_bar if self.phase == "verify" else self.bar).setValue(pct)
         self.status.setText(msg)
+
+    # the check of the files starts: the export gauge is full and stays, the verification one fills. A check alone has one gauge
+    def on_phase(self, name: str):
+        self.phase = name
+        if name != "verify":
+            return
+        if self.bar.value() <= 0:
+            self.bar.hide()
+        else:
+            self.bar.setValue(100)
+        self.verify_bar.setValue(0)
+        self.verify_bar.show()
 
     # ------------------------------------------------
     # why a player settings file on the key was refused, the codes are those of settingsread
@@ -1883,6 +2001,7 @@ class MainWindow(QMainWindow):
         self.busy(True)
         self.job = Job(manifest.verify, d, allow_player_changes=True)
         self.job.progress.connect(self.on_progress)
+        self.job.phase.connect(self.on_phase)
         self.job.done.connect(self.verified)
         self.job.failed.connect(
             lambda m=None, *_: QMessageBox.critical(self, tr("Verification failed"), m)

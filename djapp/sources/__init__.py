@@ -244,7 +244,7 @@ def detect(path: str) -> str:
     if ext == ".json":
         from . import project
 
-        return "project" if project.sniff(path) else ""
+        return "project" if project.sniff(path) or project.has_copy(path) else ""
     if ext == ".xml":
         with open(path, "rb") as f:
             head = f.read(4096)

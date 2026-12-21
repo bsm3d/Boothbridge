@@ -359,4 +359,63 @@ BB_API int32_t bb_bands(const float* y, int64_t len, const double* lo, const dou
     return 1;
 }
 
-BB_API int32_t bb_version() { return 3; }
+// ============================================================
+// Tempo: phase histograms
+// ============================================================
+
+namespace {
+
+// The weights of every frame added to the bin its phase falls in, for four candidate tempos at once: the four chains of additions do not wait on each other.
+// Every bin takes its frames in the order of the frames, as numpy.bincount does, so the sums are the same to the last bit.
+template <int B>
+void phase_four(const double* flux, int64_t n, int bits, int bins, const int64_t* step, double* const* out) {
+    const int64_t s0 = step[0], s1 = step[1], s2 = step[2], s3 = step[3];
+    double *o0 = out[0], *o1 = out[1], *o2 = out[2], *o3 = out[3];
+    for (int64_t i = 0; i < n; i++) {
+        double f = flux[i];
+        if (B > 0) {
+            o0[(i * s0 >> bits) % B] += f;
+            o1[(i * s1 >> bits) % B] += f;
+            o2[(i * s2 >> bits) % B] += f;
+            o3[(i * s3 >> bits) % B] += f;
+        } else {
+            o0[(i * s0 >> bits) % bins] += f;
+            o1[(i * s1 >> bits) % bins] += f;
+            o2[(i * s2 >> bits) % bins] += f;
+            o3[(i * s3 >> bits) % bins] += f;
+        }
+    }
+}
+
+}  // namespace
+
+// out: k histograms of `bins` doubles, zeroed here. step[c]: the phase step of candidate c in 1 / 2^bits of a bin, given by the caller.
+// The product frame * step must stay inside 63 bits (the caller picked bits for it): checked, 0 when it does not. Returns 1.
+BB_API int32_t bb_phase_hist(const double* flux, int64_t n, int32_t bits, int32_t bins, const int64_t* step, int64_t k, double* out) {
+    if (n < 0 || k < 0 || bins <= 0 || bits < 0 || bits > 62) return 0;
+    for (int64_t c = 0; c < k; c++)
+        if (step[c] < 0 || (n > 0 && step[c] > INT64_MAX / n)) return 0;
+    std::fill(out, out + k * bins, 0.0);
+    std::vector<double> spare(static_cast<size_t>(bins));
+    for (int64_t c = 0; c < k; c += 4) {
+        int64_t st[4];
+        double* o[4];
+        for (int j = 0; j < 4; j++) {
+            bool real = c + j < k;
+            st[j] = real ? step[c + j] : 0;
+            if (real) {
+                o[j] = out + (c + j) * bins;
+            } else {
+                std::fill(spare.begin(), spare.end(), 0.0);
+                o[j] = spare.data();
+            }
+        }
+        if (bins == 96)
+            phase_four<96>(flux, n, bits, bins, st, o);
+        else
+            phase_four<0>(flux, n, bits, bins, st, o);
+    }
+    return 1;
+}
+
+BB_API int32_t bb_version() { return 4; }
