@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.0.0
+# Version du fichier : 1.1.0
 # Fonction du fichier : Pytest setup that points the offscreen Qt platform at the Windows system fonts so layout tests match a real screen.
 
 # the offscreen Qt platform has no font database on Windows, so every text measures about

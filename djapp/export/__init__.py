@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.0.0
+# Version du fichier : 1.1.0
 # Fonction du fichier : Registry of export formats mapped to their writer modules, and the entry point that runs an export.
 
 from __future__ import annotations

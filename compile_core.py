@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.0.0
+# Version du fichier : 1.1.0
 # Fonction du fichier : Build script that compiles the Python core to native modules with Cython and builds the optional C++ library.
 
 # Copies the package to build/stage and turns each module into a .pyd (Cython, then gcc). The two __init__ files with logic go through PyArmor instead.

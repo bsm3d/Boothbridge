@@ -1,6 +1,6 @@
 // Boothbridge
 // © Benoit Saint-Moulin - 2026
-// Version du fichier : 1.0.0
+// Version du fichier : 1.1.0
 // Fonction du fichier : C++ builder for export.pdb table rows, including UTF-8 to UTF-16 conversion, included by fastcore.cpp.
 
 namespace {

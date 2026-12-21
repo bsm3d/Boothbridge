@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.0.0
+# Version du fichier : 1.1.0
 # Fonction du fichier : Reads and writes the Boothbridge project file (JSON) that keeps playlists, track metadata, cues and export settings.
 
 # ordered playlist trees, track metadata, cues, grids and export settings.

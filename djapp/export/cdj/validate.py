@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.0.0
+# Version du fichier : 1.1.0
 # Fonction du fichier : Strict sanity checks on the export.pdb and ANLZ bytes, run before the files are published to the key.
 
 # Layout as seen in rekordbox exports and the crate-digger notes, no Pioneer software used.

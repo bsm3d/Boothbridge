@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.0.0
+# Version du fichier : 1.1.0
 # Fonction du fichier : Renames the program everywhere its name cannot be read at run time, showing the changes unless --apply is given.
 
 # Dry run unless --apply is given. Texts, the spec, the installer script and a few file names are rewritten here, in the spellings Name, name and NAME.

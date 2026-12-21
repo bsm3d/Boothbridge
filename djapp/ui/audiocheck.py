@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.0.0
+# Version du fichier : 1.1.0
 # Fonction du fichier : Qt dialog that runs the audio verification over the collection and shows a status for each file.
 
 # audio verification panel, independent of collection relocation

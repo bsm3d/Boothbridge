@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.0.0
+# Version du fichier : 1.1.0
 # Fonction du fichier : VirtualDJ reader for database.xml, playlists and vdjfolder files, with cues and analysis values.
 
 # database.xml holds every track with its cues (Poi) and its analysis (Scan).

@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.0.0
+# Version du fichier : 1.1.0
 # Fonction du fichier : Reports the interface texts that have no translation in the catalogs of djapp/lang, by reading the code.
 
 # Only plain strings are checked: a variable or an f-string cannot be translated and is reported as such.

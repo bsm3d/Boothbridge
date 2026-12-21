@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.0.0
+# Version du fichier : 1.1.0
 # Fonction du fichier : Read-only music library scan and exact-file duplicate detection by size and SHA-256.
 
 from __future__ import annotations

@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.0.0
+# Version du fichier : 1.1.0
 # Fonction du fichier : Checks that the exporters handle extreme track values such as bad ratings, long titles and odd device names.
 
 # Extreme values a damaged collection can hold: rating -1, colour 99, a 100 000 character title, half a surrogate pair.

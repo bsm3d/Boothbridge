@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.0.0
+# Version du fichier : 1.1.0
 # Fonction du fichier : Turns tracks, lookups and the playlist tree into export.pdb rows for the CDJ key.
 
 # Turns tracks and the playlist tree into export.pdb rows; devicesql.py lays them out in pages. Layouts from a study of rekordbox 6 exports.

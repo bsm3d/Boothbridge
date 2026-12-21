@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.0.0
+# Version du fichier : 1.1.0
 # Fonction du fichier : Reader for the Mixxx library database, with its tracks, hot cues, loops and playlists.
 
 from __future__ import annotations

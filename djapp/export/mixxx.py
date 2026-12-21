@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.0.0
+# Version du fichier : 1.1.0
 # Fonction du fichier : Mixxx export that writes a standalone mixxxdb.sqlite database at schema version 39, never touching a profile.
 
 # Never touches a Mixxx profile: writes its own mixxxdb.sqlite in the export folder, and refuses a folder that already holds one.

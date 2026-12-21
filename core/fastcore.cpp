@@ -1,6 +1,6 @@
 // Boothbridge
 // © Benoit Saint-Moulin - 2026
-// Version du fichier : 1.0.0
+// Version du fichier : 1.1.0
 // Fonction du fichier : Native C++ core that builds the export.pdb page layout and waveform bands behind a plain C interface.
 
 // Same results as the Python reference (devicesql.py build, pdbwrite.py rows, anlz.py, analysis.py), which stays the fallback when this library is absent.

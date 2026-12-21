@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.0.0
+# Version du fichier : 1.1.0
 # Fonction du fichier : Denon Engine DJ library reader, opened read-only, with the tracks, playlists, cues and loops from its SQLite file.
 
 # Engine Library/Database2/m.db is a plain SQLite file that Denon documents for third-party tools, only ever opened read-only (protected.py refuses non-SQLite).

@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.0.0
+# Version du fichier : 1.1.0
 # Fonction du fichier : Reads an export.pdb file back into tables and rows, checking every offset against the buffer.
 
 # Layout worked out from rekordbox USB exports, matches the crate-digger write-up.

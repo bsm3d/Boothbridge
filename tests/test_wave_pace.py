@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.0.0
+# Version du fichier : 1.1.0
 # Fonction du fichier : Checks that the waveform keeps the audio pace, so sounds late in a track are drawn where they play.
 
 # the waveform keeps the pace of the audio: a sound late in a track is drawn where it plays.

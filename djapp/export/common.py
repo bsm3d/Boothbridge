@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.0.0
+# Version du fichier : 1.1.0
 # Fonction du fichier : Helpers shared by the XML and folder-based exports: name cleaning, XML writing and track location.
 
 from __future__ import annotations

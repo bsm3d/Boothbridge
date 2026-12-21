@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.0.0
+# Version du fichier : 1.1.0
 # Fonction du fichier : Seeded random scenarios run on the application's own modules, each failure replayable from its seed.
 
 # A scenario is a function (seed, iterations, deadline) -> list of Failure. Case n uses seed + n, so a failure replays alone with --iterations 1 on that seed.

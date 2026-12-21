@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.0.0
+# Version du fichier : 1.1.0
 # Fonction du fichier : VirtualDJ export that writes one folder XML per playlist in a tree of folders, without a database.
 
 # VirtualDJ keeps its lists as small XML files: one <VirtualFolder> per playlist, one <song> per track. Only path is required, size helps it find the track.

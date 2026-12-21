@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.0.0
+# Version du fichier : 1.1.0
 # Fonction du fichier : Checksum manifest of every file an export writes, plus atomic writes and retrying file replacement.
 
 # paths, sizes, modification times and SHA-256 of every file an export writes.

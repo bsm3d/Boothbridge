@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.0.0
+# Version du fichier : 1.1.0
 # Fonction du fichier : Writes an MBR and FAT32 layout onto a whole drive, raw or as an image, for the DJ players to read.
 
 # Writes a blank MBR disk with one FAT32 partition on a raw drive (PhysicalDriveN on Windows, /dev/sdX on Linux) or an image file. No 32 GB limit of the Windows formatter.

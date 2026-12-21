@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.0.0
+# Version du fichier : 1.1.0
 # Fonction du fichier : Backup and restore of the analysis cache (ANLZ files and waveforms) as a verified zip archive.
 
 from __future__ import annotations

@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.0.0
+# Version du fichier : 1.1.0
 # Fonction du fichier : Reader for ANLZ analysis files that returns path, frame count, beat grid and cues, with size checks.
 
 # Counterpart of anlz.py: path, frame count, beat grid (tempo and anchor) and cues from the analysis files. Big endian, nothing from Pioneer software.

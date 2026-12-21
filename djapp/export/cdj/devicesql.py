@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.0.0
+# Version du fichier : 1.1.0
 # Fonction du fichier : Page container writer for export.pdb (DeviceSQL), laying rows out in 4096 byte pages with index pages.
 
 # Container format of export.pdb: 4096 byte pages, rows, string encoding, from a byte level study of rekordbox 6 USB exports and crate-digger.

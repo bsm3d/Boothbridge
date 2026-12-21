@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.0.0
+# Version du fichier : 1.1.0
 # Fonction du fichier : Builds the fixed files of a CDJ key: player settings, browse columns, menu tables and play history.
 
 # Besides tracks, a key carries four player settings files and four small export.pdb tables (browse columns, two menu tables, play history).

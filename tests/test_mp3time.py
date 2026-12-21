@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.0.0
+# Version du fichier : 1.1.0
 # Fonction du fichier : Tests for the MP3 start correction between Traktor, rekordbox, Mixxx and the decoded audio.
 
 import os

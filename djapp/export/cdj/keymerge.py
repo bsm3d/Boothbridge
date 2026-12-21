@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.0.0
+# Version du fichier : 1.1.0
 # Fonction du fichier : Reads the playlists already on a CDJ key and merges new ones into them without losing existing ones.
 
 # An export reads the key first and merges into it: a fresh export.pdb would lose the playlists already there.

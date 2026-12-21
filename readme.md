@@ -14,7 +14,7 @@ Writes: rekordbox XML, M3U8, Traktor NML, VirtualDJ lists, Mixxx, iTunes XML, CS
 
 It also has a playlist and cue editor, beat grid detection, an ID tag editor, an audio check and a music browser. The interface is in English, French, German, Spanish and Chinese. It runs on Windows (installer and portable build), and from source on macOS and Linux.
 
-Version 1.0.0. Boothbridge is free for personal and other noncommercial use. Companies and any commercial use: contact the author.
+Version 1.1.0. Boothbridge is free for personal and other noncommercial use. Companies and any commercial use: contact the author.
 
 ## Download
 

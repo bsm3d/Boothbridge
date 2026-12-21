@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.0.0
+# Version du fichier : 1.1.0
 # Fonction du fichier : Writer for the ANLZ0000.DAT and .EXT analysis files (path, beat grid, waveforms, cues) as bytes.
 
 # Two binary files per track (path, beat grid, waveforms, cues), built as bytes, all numbers big endian.

@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.0.0
+# Version du fichier : 1.1.0
 # Fonction du fichier : Draws the program logo files from the branding SVGs into the icon and web image sizes.
 
 # The program icon (djapp/ui/res) is rewritten; the other sizes go to OUTDIR (default Coding/web/Boothbridge/src/images).

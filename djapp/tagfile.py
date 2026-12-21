@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.0.0
+# Version du fichier : 1.1.0
 # Fonction du fichier : Reads and writes audio tags (ID3v2, FLAC, Ogg, MP4, RIFF, AIFF) from the public format specifications, with no tag library.
 
 from __future__ import annotations

@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.0.0
+# Version du fichier : 1.1.0
 # Fonction du fichier : Reader for the iTunes and Music Library.xml property list, with tracks and playlists but no cues or grids.
 
 # File > Library > Export Library writes a property list in XML: Tracks, a dictionary of tracks by id, and

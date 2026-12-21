@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.0.0
+# Version du fichier : 1.1.0
 # Fonction du fichier : Checks the Mixxx export, which writes a new mixxxdb.sqlite and reads it back with the program's own reader.
 
 import os

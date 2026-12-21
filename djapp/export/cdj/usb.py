@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.0.0
+# Version du fichier : 1.1.0
 # Fonction du fichier : Drives the whole CDJ USB export: audio copy, export.pdb, analysis files, artwork and settings, in a safe order.
 
 # Layouts come from rekordbox keys compared byte by byte, and crate-digger research. Only ordinary data files are written.

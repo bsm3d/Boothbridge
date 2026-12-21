@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.0.0
+# Version du fichier : 1.1.0
 # Fonction du fichier : Loader of the optional native core (fastcore), returning None so callers fall back to the Python versions.
 
 # The page layout of export.pdb and the waveform bands exist twice: Python (devicesql.py, analysis.py) is the reference, C++ (core/fastcore.cpp) is what a release uses.

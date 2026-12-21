@@ -1,6 +1,6 @@
 // Boothbridge
 // © Benoit Saint-Moulin - 2026
-// Version du fichier : 1.0.0
+// Version du fichier : 1.1.0
 // Fonction du fichier : C++ code that assembles the ANLZ cue sections and the two analysis files, included after anlz.inc.
 
 extern "C" {
