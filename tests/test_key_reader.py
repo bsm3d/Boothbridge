@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.1.0
+# Version du fichier : 1.2.0
 # Fonction du fichier : Checks that the CDJ key reader gives back what the export wrote, in a round trip.
 
 import os
@@ -14,6 +14,7 @@ from djapp.export.cdj import anlz, anlzread, pdbwrite
 from djapp.model import CUE, LOOP, Cue, Node, Track, unique_tracks
 from djapp.sources import key
 
+from tests import anlz_parts as parts
 from tests.test_key_support import (
     cue_view,
     export_to,
@@ -286,7 +287,7 @@ class AnlzReaderTests(unittest.TestCase):
             return Bands(44100, v, v, v)
 
     def files(self, t):
-        return anlz.build_py(t, "/Contents/Ä \u2606/x.wav", self.Audio())
+        return anlz.build(t, "/Contents/Ä \u2606/x.wav", self.Audio())
 
     def test_both_files_are_read_and_waveforms_are_stepped_over(self):
         t = Track(bpm=128.0, grid=95.0, duration=10,
@@ -294,7 +295,7 @@ class AnlzReaderTests(unittest.TestCase):
                         Cue(kind=LOOP, start=3000, length=1000, hotcue=-1), Cue(start=77, hotcue=-1)])
         dat, ext = (anlzread.parse(x) for x in self.files(t))
         self.assertEqual((dat.path, ext.path), ("/Contents/Ä \u2606/x.wav",) * 2)
-        self.assertEqual((dat.bpm, dat.beats), (128.0, len(anlz.beats(t))))
+        self.assertEqual((dat.bpm, dat.beats), (128.0, len(parts.beats(t))))
         self.assertEqual(dat.frames, 44100)
         self.assertFalse(dat.detailed)
         self.assertTrue(ext.detailed)
@@ -315,10 +316,10 @@ class AnlzReaderTests(unittest.TestCase):
         rng = random.Random(7)
         for _ in range(300):
             t = Track(bpm=round(rng.uniform(60, 190), 2), grid=rng.uniform(0, 5000), duration=rng.uniform(5, 400))
-            before = anlz.beats(t)
+            before = parts.beats(t)
             got = anlzread.parse(self.files(t)[0])
             again = Track(bpm=got.bpm, grid=got.grid, duration=t.duration)
-            self.assertEqual(anlz.beats(again), before, (t.bpm, t.grid, t.duration))
+            self.assertEqual(parts.beats(again), before, (t.bpm, t.grid, t.duration))
 
     def test_what_is_not_an_anlz_file_is_one_error(self):
         dat, _ = self.files(Track(bpm=120, grid=0, duration=3))

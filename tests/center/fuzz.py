@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.1.0
+# Version du fichier : 1.2.0
 # Fonction du fichier : Seeded random scenarios run on the application's own modules, each failure replayable from its seed.
 
 # A scenario is a function (seed, iterations, deadline) -> list of Failure. Case n uses seed + n, so a failure replays alone with --iterations 1 on that seed.
@@ -846,7 +846,7 @@ def cdj_cases(seed, iterations, deadline):
 
 # ------------------------------------------------------------
 def cdj_writer(seed, iterations, deadline):
-    native = need("djapp.native")
+    need("djapp.native")
     digests, problems = cdj_cases(seed, iterations, deadline)
     failures = [Failure("cdj", s, "ecriture", m, d) for s, m, d in problems]
     if not digests:
@@ -854,23 +854,22 @@ def cdj_writer(seed, iterations, deadline):
     left = max(10.0, deadline - time.monotonic()) if deadline != math.inf else 600.0
     code = (f"import json, sys, time\nsys.path[:0] = [{str(ROOT)!r}, {str(APP_ROOT)!r}]\nfrom tests.center import fuzz\n"
             f"print('@@' + json.dumps(fuzz.cdj_cases({seed}, {iterations}, time.monotonic() + {left})))")
-    env = {**os.environ, "BB_PURE_PYTHON": "1", "PYTHONDONTWRITEBYTECODE": "1"}
+    env = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1"}
     try:
         run = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, env=env, timeout=left + 60, check=False,
                              cwd=str(ROOT))
     except subprocess.TimeoutExpired:
-        failures.append(Failure("cdj", seed, "pur Python", "the pure Python run does not finish"))
+        failures.append(Failure("cdj", seed, "second run", "the second run does not finish"))
         return failures
     line = next((ln for ln in run.stdout.splitlines() if ln.startswith("@@")), "")
     if not line:
-        failures.append(Failure("cdj", seed, "pur Python", f"no result from the pure Python run: {short(run.stderr, 300)}"))
+        failures.append(Failure("cdj", seed, "second run", f"no result from the second run: {short(run.stderr, 300)}"))
         return failures
-    pure, pure_problems = json.loads(line[2:])
-    failures += [Failure("cdj", s, "pur Python", m, d) for s, m, d in pure_problems]
+    second, second_problems = json.loads(line[2:])
+    failures += [Failure("cdj", s, "second run", m, d) for s, m, d in second_problems]
     for case, digest in digests.items():
-        if case in pure and pure[case] != digest:
-            kind = "native core and pure Python differ" if native.available() else "two runs of pure Python differ"
-            failures.append(Failure("cdj", int(case), "comparaison", f"{kind} (files of case {case})"))
+        if case in second and second[case] != digest:
+            failures.append(Failure("cdj", int(case), "comparaison", f"two runs write different files (case {case})"))
     return failures
 
 

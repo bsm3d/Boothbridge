@@ -1,7 +1,7 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.1.0
-# Fonction du fichier : Portable project backup that builds and verifies zip archives before replacing the destination.
+# Version du fichier : 1.2.0
+# Fonction du fichier : Builds and verifies portable ZIP backups of a project, checking entries and sizes before replacing the destination.
 
 from __future__ import annotations
 
@@ -137,6 +137,9 @@ def _entry_limits(entries):
 def verify(path: str, progress=None, cancel=None) -> str:
     source = Path(path)
     sidecar = Path(str(source) + ".sha256")
+    # attention -> bug = a file with no .sha256 beside it showed the raw WinError 2 message
+    if not sidecar.is_file():
+        raise FileNotFoundError(f"No SHA-256 file beside this file: {sidecar.name}")
     if sidecar.stat().st_size > 4096:
         raise ValueError("The SHA-256 file is too large")
     line = sidecar.read_text(encoding="utf-8-sig").strip()

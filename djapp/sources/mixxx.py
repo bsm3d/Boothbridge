@@ -1,7 +1,7 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.1.0
-# Fonction du fichier : Reader for the Mixxx library database, with its tracks, hot cues, loops and playlists.
+# Version du fichier : 1.2.0
+# Fonction du fichier : Reader for the Mixxx library database (mixxxdb.sqlite): tracks, cue points and playlists.
 
 from __future__ import annotations
 
@@ -133,6 +133,9 @@ def load(
                 crates.append(Node("playlist", text(r["name"]), tracks=tl))
         if crates:
             out.append(Node("folder", "Crates", children=crates))
+        # attention -> bug = a library without playlist or crate opened empty, and the tracks in neither were lost
+        if tracks:
+            out.append(Node("playlist", "All tracks", tracks=list(tracks.values())))
     finally:
         con.close()
     cb(100, f"{len(tracks)} tracks")

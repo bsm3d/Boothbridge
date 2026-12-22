@@ -1,9 +1,9 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.1.0
-# Fonction du fichier : Draws the program logo files from the branding SVGs into the icon and web image sizes.
+# Version du fichier : 1.2.0
+# Fonction du fichier : Renders the logo files and the program icon from the SVG branding sources, using Qt and Pillow.
 
-# The program icon (djapp/ui/res) is rewritten; the other sizes go to OUTDIR (default Coding/web/Boothbridge/src/images).
+# Logo files are drawn from branding/*.svg: the program icon (djapp/ui/res) is rewritten, the other sizes go to OUTDIR
 # python tools/make_logo.py [OUTDIR]
 
 from __future__ import annotations

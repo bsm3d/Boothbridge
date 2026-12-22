@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.1.0
+# Version du fichier : 1.2.0
 # Fonction du fichier : Checks tag writing on temporary audio files: atoms and frames written, file modes and threads.
 
 import stat

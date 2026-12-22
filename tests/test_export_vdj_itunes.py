@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.1.0
+# Version du fichier : 1.2.0
 # Fonction du fichier : Checks the VirtualDJ folder writer and the iTunes Library.xml writer by reading their output back.
 
 # the VirtualDJ writer (one .vdjfolder per playlist in a tree) and the iTunes XML writer

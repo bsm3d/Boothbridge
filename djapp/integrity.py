@@ -1,11 +1,11 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.1.0
-# Fonction du fichier : Startup check that compares the compiled core files with their sealed SHA-256 values and stops on changes.
+# Version du fichier : 1.2.0
+# Fonction du fichier : Startup check that compares the compiled core files with their SHA-256 seal and stops the program on a mismatch.
 
-# compile_core.py writes the SHA-256 of the compiled core into djapp/_seal.py, packed in the executable; the program checks the files on disk against it.
-# A file that changed, vanished or was added beside them stops the program. The checker stays in the executable's Python archive, not in an extension DLL.
-# A casual swap is all it keeps out: whoever rebuilds the executable can rebuild the seal.
+# compile_core.py writes the SHA-256 of the .pyd files and fastcore.dll into djapp/_seal.py, and the program compares them before loading any of them.
+# The checker stays in the executable's Python archive, not an unverified extension DLL.
+# It only keeps out a casual swap of a file in the unzipped folder: whoever rebuilds the executable can rebuild the seal.
 
 from __future__ import annotations
 

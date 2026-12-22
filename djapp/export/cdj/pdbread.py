@@ -1,9 +1,8 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.1.0
-# Fonction du fichier : Reads an export.pdb file back into tables and rows, checking every offset against the buffer.
+# Version du fichier : 1.2.0
+# Fonction du fichier : Reader for an export.pdb file: tables, rows and playlist tree, with every offset checked against the buffer.
 
-# Layout worked out from rekordbox USB exports, matches the crate-digger write-up.
 # The input is a drive anybody may have written to: every offset and length is checked against its buffer, and only PdbError escapes.
 
 from __future__ import annotations
@@ -17,6 +16,7 @@ from ..manifest import Cancelled
 from .devicesql import HEAD, PAGE, index_size
 
 (TRACKS, GENRES, ARTISTS, ALBUMS, LABELS, KEYS, COLORS, PL_TREE, PL_ENTRIES) = range(9)
+PLAYED_LISTS, PLAYED_ENTRIES = 11, 12
 
 # a real key holds a few hundred thousand rows at most, more is damage
 MAX_ROWS = 1_000_000
@@ -330,3 +330,20 @@ def entries(pdb: Pdb) -> list[tuple[int, int, int]]:
             raise PdbError("playlist entry too short")
         found.append(struct.unpack_from("<III", row, 0))
     return found
+
+# ----------------------------------------------------------
+# The play history a player writes on the key: lists (u32 id, then the name, as a genre row) and
+# entries (u32 track id, u32 list id, u32 place from 1). Tables 11 and 12 of crate-digger, rbxport
+# writes them back the same way (rbl-export lib.rs, build_pdb)
+def history(pdb: Pdb) -> tuple[list[tuple[int, str]], list[tuple[int, int, int]]]:
+    lists = []
+    for row in rows(pdb, PLAYED_LISTS):
+        if len(row) <= 4:
+            raise PdbError("history row too short")
+        lists.append((struct.unpack_from("<I", row, 0)[0], dstr(row, 4)))
+    found = []
+    for row in rows(pdb, PLAYED_ENTRIES):
+        if len(row) < 12:
+            raise PdbError("history entry too short")
+        found.append(struct.unpack_from("<III", row, 0))
+    return lists, found

@@ -1,7 +1,7 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.1.0
-# Fonction du fichier : Collection model shared by every source and export: tracks, cues and playlist nodes, with fixed units.
+# Version du fichier : 1.2.0
+# Fonction du fichier : Collection model shared by every source and export: tracks, cues, playlist nodes, and the units of each field.
 
 # units are fixed here once, so parsers convert on the way in and exporters on the way
 # out: durations in seconds, positions in ms, bitrate in kbps, size in bytes, rating 0-5,
@@ -25,6 +25,8 @@ class Cue:
     length: float = 0.0  # ms, a loop when > 0
     hotcue: int = -1  # slot 0-7, -1 = memory cue
     color: str = ""
+    # a hot cue read from a CDJ key: its palette code << 24 | 0xRRGGBB, written back while the colour is that RGB. 0 = none
+    palette: int = field(default=0, compare=False)
 
     @property
     def is_loop(self) -> bool:
@@ -69,6 +71,10 @@ class Track:
     lead: float = 0.0  # ms Traktor and rekordbox count before the audio of an MP3, see mp3time.py
     audio_id: str = ""  # Traktor AUDIO_ID, stable across relocations
     locked: bool = False
+    # what a Traktor entry holds that nothing here uses (the cover art id, the flags, the loudness): kept as
+    # JSON {"INFO@COVERARTID": "012/..."} and written back, so a collection that goes through the program
+    # and back to Traktor keeps its artwork (sources/nml.py EXTRA says which)
+    nml_extra: str = ""
 
     @property
     def uid(self) -> str:

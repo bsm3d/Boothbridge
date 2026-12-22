@@ -1,7 +1,7 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.1.0
-# Fonction du fichier : Backup and restore of the analysis cache (ANLZ files and waveforms) as a verified zip archive.
+# Version du fichier : 1.2.0
+# Fonction du fichier : Backs up and restores the analysis cache (ANLZ files and waveforms) as a verified ZIP with a manifest.
 
 from __future__ import annotations
 
@@ -30,11 +30,11 @@ from .export.manifest import write_atomic
 MANIFEST = "cache_manifest.json"
 FORMAT = "boothbridge-cache"
 
-# What the exporter (usb.py, <key>.DAT and .EXT) and waveform.py (<key>.bin and .hi1000) write.
+# What the exporter (usb.py, <key>.DAT and .EXT) and waveform.py (<key>.bin, .hi1000 and .lv25) write.
 # Anything else in these folders is not ours and is neither saved nor deleted.
 LAYOUT = {
     "anlz": re.compile(r"[0-9a-f]{40}\.(?:DAT|EXT)"),
-    "wave": re.compile(r"[0-9a-f]{40}\.(?:bin|hi1000)"),
+    "wave": re.compile(r"[0-9a-f]{40}\.(?:bin|hi1000|lv25)"),
 }
 
 # A real cache file is a few MB at most, a 10 hour mix is about 100 MB in the zoomed waveform.

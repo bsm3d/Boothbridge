@@ -1,9 +1,8 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.1.0
+# Version du fichier : 1.2.0
 # Fonction du fichier : Checks native library loading on Windows: dependency search limits and ABI checks.
 
-import importlib
 import runpy
 import sys
 import tempfile
@@ -14,7 +13,7 @@ from unittest.mock import Mock, patch
 
 import compile_core
 import numpy as np
-from djapp import integrity, native
+from djapp import floor, integrity, native
 
 from tests import APP_ROOT
 
@@ -33,13 +32,16 @@ class NativeHardeningTests(unittest.TestCase):
         self.assertEqual(load.call_args.kwargs["winmode"], 0x900)
         self.assertEqual(dll.q0.argtypes, [])
 
-    def test_incompatible_or_missing_dll_reports_python_fallback(self):
+    def test_incompatible_or_missing_dll_is_refused_with_the_build_command(self):
         dll = Mock()
         dll.q0.return_value = native.VERSION + 1
         with patch.object(Path, "is_file", return_value=True), \
              patch.object(native.ctypes, "CDLL", return_value=dll), \
-             self.assertLogs(native.log, level="WARNING"):
-            self.assertIsNone(native.load())
+             self.assertRaisesRegex(native.CoreError, "compile_core.py --native"):
+            native.load()
+        with patch.object(Path, "is_file", return_value=False), \
+             self.assertRaisesRegex(native.CoreError, "is missing"):
+            native.load()
 
     def test_fold_rejects_invalid_inputs_before_native_call(self):
         lib = Mock()
@@ -124,6 +126,7 @@ class NativeHardeningTests(unittest.TestCase):
         root = APP_ROOT
         for path in (root / "main.py", root / "djapp" / "__main__.py"):
             with self.subTest(launcher=path.name), \
+                 patch.object(floor, "ready", return_value=True), \
                  patch.object(integrity, "check", return_value=["changed: app.pyd"]), \
                  patch.object(integrity, "stop", return_value=3) as stop, \
                  patch("multiprocessing.freeze_support"), \
@@ -132,7 +135,8 @@ class NativeHardeningTests(unittest.TestCase):
                 runpy.run_path(str(path), run_name="__main__")
             self.assertEqual(exit.exception.code, 3)
             stop.assert_called_once()
-        self.assertIn("integrity.py", compile_core.KEEP)
+        for plain in ("__init__.py", "brand.py", "floor.py", "integrity.py"):
+            self.assertIn(plain, compile_core.KEEP)
 
     def test_windows_build_command_enables_binary_mitigations(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -144,23 +148,21 @@ class NativeHardeningTests(unittest.TestCase):
 
             with patch.object(compile_core.sys, "platform", "win32"), \
                  patch.object(compile_core, "find_cxx", return_value=["g++"]), \
+                 patch.object(compile_core.platform, "machine", return_value="AMD64"), \
                  patch.object(compile_core.subprocess, "run", side_effect=compile) as run:
                 compile_core.build_native(root)
             command = run.call_args.args[0]
             for flag in ("-fstack-protector-strong", "-D_FORTIFY_SOURCE=2",
                          "-Wl,--dynamicbase", "-Wl,--nxcompat", "-Wl,--high-entropy-va"):
                 self.assertIn(flag, command)
+            # the floor is AVX, nothing above it, and no fused operation that would change the bytes
+            self.assertIn("-mavx", command)
+            self.assertIn("-ffp-contract=off", command)
+            self.assertFalse({"-mavx2", "-mfma", "-march=native"} & set(command))
 
-    @unittest.skipUnless(native.available(), "No built fastcore DLL in this source checkout")
-    def test_real_dll_fold_and_bands_match_python_reference(self):
-        analysis = importlib.import_module("djapp.analysis")
+    def test_real_dll_fold_is_the_mean(self):
         samples = np.sin(np.arange(4000, dtype=np.float32) * .1)
-        np.testing.assert_allclose(native.fold(samples, 4), samples.reshape(-1, 4).mean(axis=1),
-                                   atol=1e-6)
-        lo, hi = analysis.filters(4000)
-        actual = native.bands(samples, lo, hi, 100)
-        expected = analysis.Audio.bands_py(samples, lo, hi, 100)
-        np.testing.assert_allclose(actual, expected, atol=1e-5)
+        np.testing.assert_allclose(native.fold(samples, 4), samples.reshape(-1, 4).mean(axis=1), atol=1e-6)
 
 
 if __name__ == "__main__":

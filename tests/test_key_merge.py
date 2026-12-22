@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.1.0
+# Version du fichier : 1.2.0
 # Fonction du fichier : Checks merging playlists into a key that already holds some: old playlists stay and new ones join them.
 
 import hashlib
@@ -402,15 +402,13 @@ class IdempotenceTests(Base):
         self.assertEqual(len(set(second.values())), 5)
 
 
-# the C++ core and the Python reference write the same merged key. Without fastcore both
-# runs are Python, which only shows that two runs agree
-class NativeTests(Base):
+# two runs in two processes write the same merged key
+class TwoRunsTests(Base):
     SCRIPT = r"""
 import hashlib, json, sys
 from pathlib import Path
 sys.path.insert(0, sys.argv[1])
 from tests.test_key_support import export_to
-from djapp import native
 from djapp.model import Node, Cue, Track
 from tests.test_key_support import random_library
 music, out, cache = (Path(p) for p in sys.argv[2:5])
@@ -424,27 +422,23 @@ for p in sorted(out.rglob("*")):
         if p.name == "export.pdb":
             data = data[:0x14] + bytes(4) + data[0x18:]
         files[str(p.relative_to(out))] = hashlib.sha256(data).hexdigest()
-print(json.dumps({"native": native.available(), "files": files}))
+print(json.dumps(files))
 """
 
-    def run_script(self, name, pure):
+    def run_script(self, name):
         env = child_env(PYTHONDONTWRITEBYTECODE="1", PYTHONIOENCODING="utf-8")
-        env.pop("BB_PURE_PYTHON", None)
-        if pure:
-            env["BB_PURE_PYTHON"] = "1"
         out = subprocess.run([sys.executable, "-c", self.SCRIPT, str(REPO), str(self.music), str(self.root / name),
                               str(self.root / f"cache_{name}")], capture_output=True, text=True, env=env,
                              cwd=str(REPO), timeout=300, check=False)
         self.assertEqual(out.returncode, 0, out.stderr[-2000:])
         return json.loads(out.stdout.strip().splitlines()[-1])
 
-    def test_native_and_python_agree_on_a_merged_key(self):
-        for name in ("native", "pure"):
+    def test_two_runs_agree_on_a_merged_key(self):
+        for name in ("one", "two"):
             (self.root / f"cache_{name}").mkdir()
-        fast, pure = self.run_script("native", False), self.run_script("pure", True)
-        self.assertFalse(pure["native"])
-        self.assertEqual(fast["files"], pure["files"])
-        self.assertGreater(len(pure["files"]), 10)
+        one, two = self.run_script("one"), self.run_script("two")
+        self.assertEqual(one, two)
+        self.assertGreater(len(one), 10)
 
 
 # --------------------------------------------------------------------

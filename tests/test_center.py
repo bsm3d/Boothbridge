@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.1.0
+# Version du fichier : 1.2.0
 # Fonction du fichier : Entry point of the test center, which opens its window or runs the same sessions headless.
 
 # Sans argument, ouvre la fenêtre. Avec --monkey, --memory ou --random, la même séance tourne sans fenêtre (voir tests/center/cli.py).
@@ -120,12 +120,12 @@ def available_suites() -> list[tuple[str, str]]:
         "test_export_fit": "Exports : valeurs extrêmes, noms de périphériques, deux morceaux au même nom",
         "test_folder_loading": "Chargement d'un dossier de musique",
         "test_formats_final": "Formats de fichiers : valeurs de types inattendus, jonctions, noms trop longs, projet",
-        "test_support": "Lien de soutien Ko-fi une seule fois, constructeur public et privé",
+        "test_support": "Lien de soutien Ko-fi une seule fois",
         "test_release": "Sommes de contrôle et script d'installation",
         "test_signal_slots": "Fonctions reliées aux signaux Qt : acceptent tous les arguments (programme compilé par Cython)",
         "test_data_folder": "Dossier de données : %APPDATA%/BSM, mode portable, migration sans écraser, drapeau du zip",
         "test_pdb_edge_cases": "Base CDJ : listes imbriquées, vides, émoji, textes très longs, plus de 65535 morceaux",
-        "test_i18n": "Langues : mécanique des traductions, catalogues complets en fr, de, es et zh",
+        "test_i18n": "Langues : mécanique des traductions, catalogue français complet",
         "test_export_mixxx": "Export Mixxx : base neuve, playlists, cues, refus d'une base existante",
         "test_review_fixes": "Relectures : Engine, VirtualDJ, Battito, listes exportées, clé changée, glisser-déposer, sauvegarde",
         "test_mp3time": "Début des MP3 : positions Traktor, rekordbox et Mixxx calées sur le son",
@@ -147,6 +147,8 @@ def available_suites() -> list[tuple[str, str]]:
         "test_key_reuse": "Clé CDJ : analyses conservées, annulation",
         "test_main_window_drop": "Fenêtre principale : glisser-déposer, infobulles, cases à cocher",
         "test_native_hardening": "Durcissement du module natif",
+        "test_core_prints": "Moteur C++ : résultats identiques aux empreintes enregistrées",
+        "test_floor": "Processeur AVX : contrôle au lancement et fenêtre de configuration requise",
         "test_pioneer_integrity": "Intégrité des fichiers Pioneer",
         "test_player": "Lecteur audio",
         "test_cue_palette": "Clé CDJ : couleurs des hot cues (palette du lecteur)",

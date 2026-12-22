@@ -1,7 +1,7 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.1.0
-# Fonction du fichier : Reads the CDJ player settings files, checks their envelope and patches single settings without rebuilding them.
+# Version du fichier : 1.2.0
+# Fonction du fichier : Reads the four CDJ player settings files, checks their envelope and changes single settings without rebuilding them.
 
 # The four files in PIONEER (see reference.py) share one envelope. This module checks that
 # envelope and returns the bytes of the body, it never rebuilds a file it cannot read.
@@ -112,31 +112,42 @@ def check(pioneer_dir: str) -> list[tuple[str, str]]:
             found += [(name, why) for why in got.problems]
     return found
 
+# the files whose single settings may be changed: body size, and the magic no change may touch
+CHANGEABLE = {
+    "MYSETTING.DAT": (reference.PLAYER_BODY_SIZE, reference.PLAYER_BODY_MAGIC),
+    "DEVSETTING.DAT": (reference.DEVICE_BODY_SIZE, reference.DEVICE_BODY_MAGIC),
+}
+
 # ----------------------------------------------------------------
 # The player file of the key with some bytes changed: {position: value}, only inside the settings
 # area of the body (past the magic). None when the file cannot be trusted as it is.
 def patched(got: Settings, data: bytes, changes: dict[int, int]) -> bytes | None:
-    if not got.ok or len(got.body) != reference.PLAYER_BODY_SIZE:
+    size, magic = CHANGEABLE.get(got.name, CHANGEABLE["MYSETTING.DAT"])
+    if not got.ok or len(got.body) != size:
         return None
     body = bytearray(got.body)
     for position, value in changes.items():
-        if not len(reference.PLAYER_BODY_MAGIC) < position <= len(body) or not 0 <= value <= 0xFF:
+        if not len(magic) < position <= len(body) or not 0 <= value <= 0xFF:
             return None
         body[position - 1] = value
     content = data[: HEAD.size] + bytes(body)
+    # neither file has the header under its checksum (RULES)
     return content + TAIL.pack(binascii.crc_hqx(bytes(body), 0), reference.CHECKSUM_FILLER)
 
-# Changes the chosen settings in MYSETTING.DAT when the key already has it. Other bytes stay as the
-# owner left them. Returns the problems that kept the file from being changed.
-def apply(pioneer_dir: str, changes: dict[int, int]) -> list[tuple[str, str]]:
-    name = "MYSETTING.DAT"
+# Changes the chosen settings in MYSETTING.DAT (or DEVSETTING.DAT) when the key already has it. Other
+# bytes stay as the owner left them. Returns the problems that kept the file from being changed.
+def apply(
+    pioneer_dir: str, changes: dict[int, int], name: str = "MYSETTING.DAT"
+) -> list[tuple[str, str]]:
+    if name not in CHANGEABLE:
+        return []
     path = os.path.join(pioneer_dir, name)
     got = read_file(path)
     if not changes or got is None or not got.ok:
         return []
     with open(path, "rb") as f:
         data = f.read()
-    if len(got.body) != reference.PLAYER_BODY_SIZE:
+    if len(got.body) != CHANGEABLE[name][0]:
         return [(name, LAYOUT)]
     new = patched(got, data, changes)
     if new is None:

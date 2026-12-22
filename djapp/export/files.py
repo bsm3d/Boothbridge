@@ -1,7 +1,7 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.1.0
-# Fonction du fichier : Audio copy engine shared by every export: safe file names, pipelined copies with verification and progress.
+# Version du fichier : 1.2.0
+# Fonction du fichier : Audio copy pipeline shared by every export: parallel copies, verification, Windows-safe file names and progress.
 
 from __future__ import annotations
 
@@ -62,6 +62,14 @@ class Report:
     settings_problems: list[tuple[str, str]] = field(default_factory=list)
     # CDJ key: player settings chosen in the program that were written to the file on the key
     settings_set: int = 0
+    # CDJ key: tracks of playlists already on the key whose audio file is no longer on it, left out
+    key_lost: list[str] = field(default_factory=list)
+    # CDJ key, playlists taken off: their names, the files deleted with the bytes they held, and
+    # the files that could not go (one line each)
+    removed: list[str] = field(default_factory=list)
+    deleted: int = 0
+    freed: int = 0
+    undeleted: list[str] = field(default_factory=list)
 
 # ----------------------------------------------------------
 # FAT32 friendly name, keeps the accents like rekordbox does
@@ -181,6 +189,7 @@ def _todo(jobs) -> int:
             pass
     return n
 
+# ----------------------------------------------------------
 # the first and the last 4 KB of both files are the same. A copy cut by a pulled key or a power failure keeps its size but
 # is zeros where the data never reached the disk, and the end is the part that comes last
 END = 4096
@@ -290,6 +299,51 @@ def _read_ahead(jobs, verify: bool, q: queue.Queue, stop: threading.Event):
         except OSError as e:
             if not put((i, "err", e)):
                 return
+
+# ----------------------------------------------------------
+# the copy needs more room than the drive has: raised before the first byte is written
+class NoRoom(ValueError):
+    pass
+
+def megabytes(n: int) -> str:
+    if n >= 1e9:
+        return f"{n / 1e9:.2f} GB"
+    return f"{n / 1e6:.0f} MB" if n >= 1e6 else f"{n / 1e3:.0f} KB"
+
+# a key too small is told before the copy, not after an hour of it: the bytes still to write
+# against the free space of the drive of the first destination. extra is what a file adds
+# beside its audio (analysis files on a CDJ key). A drive whose free space cannot be read is
+# not refused
+# attention -> bug = extra was counted for every file, the ones already on the key too: a
+# key that holds 2000 tracks asked for 1 GB free to take one more, and taking a playlist off
+# a full key was refused. A file already there with the same size costs nothing
+def check_room(jobs: list[tuple[str, str]], extra: int = 0):
+    if not jobs:
+        return
+    folder = os.path.dirname(os.path.abspath(jobs[0][1]))
+    while folder and not os.path.isdir(folder):
+        parent = os.path.dirname(folder)
+        if parent == folder:
+            return
+        folder = parent
+    try:
+        free = shutil.disk_usage(folder).free
+    except OSError:
+        return
+    need = 0
+    for src, dst in jobs:
+        try:
+            size = os.path.getsize(src)
+            if not (os.path.exists(dst) and os.path.getsize(dst) == size):
+                need += size + extra
+        except OSError:
+            pass
+    if need > free:
+        root = os.path.splitdrive(folder)[0] or folder
+        raise NoRoom(
+            f"Not enough room on {root}: the copy needs {megabytes(need)} and the drive has "
+            f"{megabytes(free)} free. No audio was copied."
+        )
 
 # ----------------------------------------------------------
 # one writer fed by a reader thread: for a removable drive, where parallel writes

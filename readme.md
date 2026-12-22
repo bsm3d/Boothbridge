@@ -12,9 +12,14 @@ Reads: Traktor NML, rekordbox XML, VirtualDJ, iTunes or Music `Library.xml`, Den
 
 Writes: rekordbox XML, M3U8, Traktor NML, VirtualDJ lists, Mixxx, iTunes XML, CSV, JSON, PLS, XSPF, a ZIP backup, a CDJ USB key.
 
-It also has a playlist and cue editor, beat grid detection, an ID tag editor, an audio check and a music browser. The interface is in English, French, German, Spanish and Chinese. It runs on Windows (installer and portable build), and from source on macOS and Linux.
+It also has a playlist and cue editor, beat grid detection, an ID tag editor, an audio check and a music browser. The interface is in English and French. It runs on Windows (installer and portable build), and from source on macOS and Linux.
 
-Version 1.1.0. Boothbridge is free for personal and other noncommercial use. Companies and any commercial use: contact the author.
+Version 1.2.0. Boothbridge is free for personal and other noncommercial use. Companies and any commercial use: contact the author.
+
+## System requirements
+
+- Windows 10 or newer, 64-bit, for the installer and the portable build. On macOS and Linux, Boothbridge runs from source.
+- 64-bit processor with AVX (Intel Core i7-4930K or equivalent, or newer).
 
 ## Download
 
@@ -46,10 +51,11 @@ The music browser and the settings that are written to a CDJ key for the player.
 
 ## Run it from source
 
-Python 3.11 or newer:
+Python 3.11 or newer, and a C++ compiler (g++ or clang++) for the engine, which is built once:
 
 ```bash
 pip install -r requirements.txt
+python compile_core.py --native
 python main.py
 ```
 

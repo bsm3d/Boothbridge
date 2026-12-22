@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.1.0
+# Version du fichier : 1.2.0
 # Fonction du fichier : Checks export.pdb writing and reading on edge cases, with consistency checks between tracks, nodes and cues.
 
 import unittest
@@ -28,7 +28,7 @@ def build(tracks, nodes, longest_path=""):
         item = P.Item(track=fit(t), id=i, path=longest_path or f"/Contents/a/{i}.mp3",
                       anlz=f"/PIONEER/USBANLZ/P000/{i:08X}/ANLZ0000.DAT", size=t.size, art=0)
         items.append(item)
-    return P.build_py_file(items, nodes, "2026-10-16", reference.pages())
+    return P.build(items, nodes, "2026-10-16", reference.pages())
 
 
 # an independent read of the whole database: what a player does when it browses

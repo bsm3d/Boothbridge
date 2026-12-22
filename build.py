@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.1.0
+# Version du fichier : 1.2.0
 # Fonction du fichier : Packaging script that builds the portable Boothbridge folder with PyInstaller, its zip and the installer.
 
 # python build.py [--no-zip] [--installer]   the installer needs Inno Setup (BB_ISCC, or the usual folders)
@@ -38,12 +38,9 @@ PRUNE = [
     "Qt6Charts*",
     "Qt63D*",
 ]
-# the buttons of the standard Qt dialogs (qt_translator in djapp/app.py): only these four files of Qt's translations stay
+# the buttons of the standard Qt dialogs (qt_translator in djapp/app.py): only this file of Qt's translations stays
 KEEP_QT_TRANSLATIONS = {
     "qtbase_fr.qm",
-    "qtbase_de.qm",
-    "qtbase_es.qm",
-    "qtbase_zh_CN.qm",
 }
 SOURCE_SUFFIXES = {".py", ".pyw", ".pyi", ".pyx", ".pxd", ".c", ".cpp", ".h", ".hpp"}
 

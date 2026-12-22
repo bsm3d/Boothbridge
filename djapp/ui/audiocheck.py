@@ -1,9 +1,7 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.1.0
-# Fonction du fichier : Qt dialog that runs the audio verification over the collection and shows a status for each file.
-
-# audio verification panel, independent of collection relocation
+# Version du fichier : 1.2.0
+# Fonction du fichier : Dialog that runs the audio verification of a collection and shows the status of each file in a tree.
 
 from collections import Counter
 
@@ -196,13 +194,14 @@ class AudioCheck(QDialog):
         self.job.progress.connect(self.update_progress)
         self.job.done.connect(self.completed)
         self.job.failed.connect(self.failed)
-        self.job.cancelled.connect(
-            lambda *_: self.status.setText(
-                tr("Verification cancelled; no files changed.")
-            )
-        )
+        self.job.cancelled.connect(self.cancelled)
         self.job.finished.connect(self.job_finished)
         self.job.start()
+
+    # attention -> bug = a lambda on the job outlived the window: closing it while the check was being
+    # cancelled wrote to a label that was already deleted. A method of the window is cut off with it
+    def cancelled(self, *_):
+        self.status.setText(tr("Verification cancelled; no files changed."))
 
     def update_progress(self, value, text):
         self.progress.setValue(value)

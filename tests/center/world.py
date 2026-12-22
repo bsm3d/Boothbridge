@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.1.0
+# Version du fichier : 1.2.0
 # Fonction du fichier : Sandbox for the monkey driver: one world per run, with patches that answer dialogs and block dangerous actions.
 
 from __future__ import annotations
@@ -53,8 +53,7 @@ def process_setup(root: Path):
     appdata = root / "appdata"
     for d in (home, appdata, root / "settings"):
         d.mkdir(parents=True, exist_ok=True)
-    for name, value in (("LOCALAPPDATA", appdata), ("APPDATA", appdata), ("USERPROFILE", home), ("HOME", home),
-                        ("BB_PURE_PYTHON", os.environ.get("BB_PURE_PYTHON", ""))):
+    for name, value in (("LOCALAPPDATA", appdata), ("APPDATA", appdata), ("USERPROFILE", home), ("HOME", home)):
         if value != "":
             os.environ[name] = str(value)
     os.chdir(root)

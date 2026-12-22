@@ -73,7 +73,7 @@ The Traktor NML, rekordbox XML and CDJ key writers are the ones checked against 
 
 ## Architecture
 
-Python 3.11 or newer, PySide6 for the windows, numpy and scipy for the audio, soundfile for decoding, defusedxml for XML, Pillow for artwork. A small C++ core speeds up the heaviest loops, and the Python code stays the reference and the fallback.
+Python 3.11 or newer, PySide6 for the windows, numpy and scipy for the audio, soundfile for decoding, defusedxml for XML, Pillow for artwork. A small C++ core does the heaviest loops and writes the files of a CDJ key: the program needs it, and it is built once from the sources.
 
 ```
 main.py ---> djapp/app.py ---+--- command line (--export, --verify)
@@ -100,7 +100,8 @@ main.py ---> djapp/app.py ---+--- command line (--export, --verify)
 | `i18n.py`, `lang/` | `tr`, `trn` and the catalogs of the interface languages |
 | `integrity.py` | Startup check of the compiled files of a build |
 | `protected.py` | Refuses the encrypted databases of other programs |
-| `native.py` | Loader of the C++ core (`core/`), everything works without it |
+| `native.py` | Loader of the C++ core (`core/`), the program does not start without it |
+| `floor.py` | The processor check at the start, and the window that says what the program needs |
 | `analysis.py` | Audio decoding and the three waveform bands |
 | `beatdetect.py` | Tempo and first beat of tracks that have no grid |
 | `tags.py`, `tagfile.py`, `tagwrite.py` | Read artwork and tags, own tag reader and writer, confirmed tag writes with a backup |
@@ -284,10 +285,10 @@ The playlist window (`ui/details.py`) sorts, reorders and edits playlists and ru
 
 ## Languages
 
-The interface exists in English (the language of the code), French, German, Spanish and Simplified Chinese. The log, the command line and the errors raised by readers and writers stay in English.
+The interface exists in English (the language of the code) and French. The log, the command line and the errors raised by readers and writers stay in English.
 
 - `djapp/i18n.py` has `tr("English text", name=value)` and `trn(n, "{n} track", "{n} tracks")`. The English text is the key, values go in as named fields so a translation can reorder the words, and one sentence is one key. A missing translation shows the English text.
-- `djapp/lang/` has one catalog module per area (`core`, `ui_main`, `ui_details`, `ui_dialogs`, `ui_edit`), each with `CATALOG = {"fr": {...}, "de": {...}, "es": {...}, "zh": {...}}`, listed in `lang/__init__.py` (`PARTS`).
+- `djapp/lang/` has one catalog module per area (`core`, `ui_main`, `ui_details`, `ui_dialogs`, `ui_edit`), each with `CATALOG = {"fr": {...}}`, listed in `lang/__init__.py` (`PARTS`).
 - `python tools/i18n_check.py [--lang fr] [--files]` reads every `tr` and `trn` call with the syntax tree and lists the texts that are missing, have other fields than the key, or are not plain strings (a variable or an f-string cannot be translated).
 
 To add a language:
@@ -339,12 +340,15 @@ None of this makes a copy of your collection unnecessary. Keep the originals of 
 
 ### From source
 
-Python 3.11 or newer, on Windows, macOS or Linux:
+Python 3.11 or newer and a C++ compiler (g++ or clang++), on Windows, macOS or Linux. The C++ core is built once, and again after a change in `core/`:
 
 ```bash
 pip install -r requirements.txt
+python compile_core.py --native
 python main.py
 ```
+
+On an x86-64 computer the processor must have AVX (Intel Core i7-4930K or equivalent, or newer): it is what the compiled files are built for.
 
 ### Tests
 
@@ -353,7 +357,7 @@ pip install -r tests/requirements.txt
 python -m pytest -q tests
 ```
 
-The suite runs offscreen (no window opens). Some tests are skipped on purpose when a file is missing: the ones that compare with a key written by rekordbox (the author does not publish files written by other programs), and the ones of the native core when it is not built. `python tests/test_center.py` opens the test center, a window that runs suites, random sessions, memory measurements and fuzzing.
+The suite needs the C++ core (`python compile_core.py --native`) and runs offscreen (no window opens). Some tests are skipped on purpose when a file is missing: the ones that compare with a key written by rekordbox (the author does not publish files written by other programs). `python tests/test_center.py` opens the test center, a window that runs suites, random sessions, memory measurements and fuzzing.
 
 ### Command line
 
@@ -391,8 +395,8 @@ installer/Boothbridge.iss (Inno Setup) packs dist/Boothbridge/ as it is
 
 Points to know:
 
-- In a build every module becomes a native one, except `djapp/__init__.py`, `__main__.py` and `integrity.py`, which run before the seal is checked and stay Python. The two `__init__` files that carry logic (`sources/`, `export/`) go through PyArmor.
-- The C++ core in `core/` is plain C functions loaded with ctypes: flat arrays in, bytes out. `python compile_core.py --native` builds only that library next to the sources. The compiler is `BB_CXX` if set, then `g++` on the PATH, then the MSYS2 ucrt64 one, then `clang++`. With `BB_PURE_PYTHON=1` the Python versions run instead, and they give the same files.
+- In a build every module becomes a native one, except `djapp/__init__.py`, `__main__.py`, `brand.py`, `floor.py` and `integrity.py`, which run before the processor and the seal are checked and stay Python. The two `__init__` files that carry logic (`sources/`, `export/`) go through PyArmor.
+- The C++ core in `core/` is plain C functions loaded with ctypes: flat arrays in, bytes out. `python compile_core.py --native` builds only that library next to the sources. The compiler is `BB_CXX` if set, then `g++` on the PATH, then the MSYS2 ucrt64 one, then `clang++`. Everything compiled uses AVX (`-mavx`), never AVX2 nor FMA, and `-ffp-contract=off` keeps the results the same to the last bit.
 - Build from a folder with a short path, for example `C:\bb`. The compilers and the cache they make produce long paths and Windows may refuse them.
 - The installer upgrades an existing install and deletes the old `runtime` folder first: the startup check stops the program if a native file it does not know is left there.
 
@@ -405,8 +409,8 @@ Read the existing code first and follow it, it is the style guide.
 - English everywhere in the code, the comments and the documentation. Texts of the interface go through `tr`.
 - `ruff check` and `ruff format` set the rules, with 88 columns (`ruff.toml`). `from __future__ import annotations` at the top.
 - Units and ranges are the ones of [Data model](#data-model), convert at the boundary of a format and nowhere else.
-- The Python versions of what the C++ core does stay the reference and the fallback. A change to one side is made on both.
-- A new text of the interface is a `tr` call with a plain string, then its four translations, then `tools/i18n_check.py`.
+- What the C++ core writes is held by `tests/test_core_prints.py`: fixed inputs and the SHA-256 of what they must give. A change that is meant to alter the bytes records them again, any other one leaves them alone.
+- A new text of the interface is a `tr` call with a plain string, then its French translation, then `tools/i18n_check.py`.
 - No tag library and no decryption library are added: the program writes tags with its own code and never opens an encrypted database.
 - No dash longer than a hyphen in texts, comments or messages. Use a comma, a colon or parentheses.
 

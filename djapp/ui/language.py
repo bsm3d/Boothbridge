@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.1.0
+# Version du fichier : 1.2.0
 # Fonction du fichier : First-start language choice dialog, listing every language in its own words.
 
 from __future__ import annotations
@@ -22,7 +22,7 @@ class LanguageDialog(QDialog):
     def __init__(self, current: str = "", parent=None):
         super().__init__(parent)
         # every language in its own words, nobody has chosen yet
-        self.setWindowTitle("Language / Langue / Sprache / Idioma / 语言")
+        self.setWindowTitle("Language / Langue")
         self.setMinimumWidth(340)
         self.choice = current if current in i18n.LANGUAGES else i18n.SOURCE
         self.list = QListWidget()
@@ -36,7 +36,7 @@ class LanguageDialog(QDialog):
         ok = QPushButton("OK")
         ok.clicked.connect(self.accept)
         lay = QVBoxLayout(self)
-        lay.addWidget(QLabel("Language / Langue / Sprache / Idioma / 语言"))
+        lay.addWidget(QLabel("Language / Langue"))
         lay.addWidget(self.list)
         lay.addWidget(ok, 0, Qt.AlignRight)
 

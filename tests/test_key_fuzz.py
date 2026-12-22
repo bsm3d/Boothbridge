@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.1.0
+# Version du fichier : 1.2.0
 # Fonction du fichier : Damages and scrambles key files in seeded runs, checking the readers raise only their own errors and never hang.
 
 # damaged, cut and scrambled keys: the readers return or raise their own error, nothing else,
@@ -21,12 +21,12 @@ from djapp.export.cdj import (
     anlzread,
     devicesql,
     pdbread,
-    pdbwrite,
     reference,
 )
 from djapp.model import Cue, Node, Track
 from djapp.sources import key
 
+from tests import pdb_parts
 from tests.test_key_support import export_to, make_track, tmp
 
 CASES = int(os.environ.get("BB_FUZZ_CASES") or 320)  # raise it for a longer run
@@ -176,7 +176,7 @@ class FuzzTests(Loop):
         cls.anlz_files = sorted((cls.good / "PIONEER" / "USBANLZ").rglob("ANLZ0000.*"))
         t = Track(bpm=128.0, grid=95.0, duration=9, cues=[Cue(name="Café", start=1500, hotcue=1),
                                                          Cue(kind=5, start=3000, length=1000, hotcue=-1)])
-        cls.dat, cls.ext = anlz.build_py(t, "/Contents/A/B/x.wav", Audio())
+        cls.dat, cls.ext = anlz.build(t, "/Contents/A/B/x.wav", Audio())
 
     @classmethod
     def tearDownClass(cls):
@@ -259,19 +259,19 @@ class HostileDatabases(unittest.TestCase):
     def key_with(self, tables: dict[int, list[bytes]]) -> str:
         db = self.root / "PIONEER" / "rekordbox"
         db.mkdir(parents=True, exist_ok=True)
-        (db / "export.pdb").write_bytes(devicesql.build_py(tables, reference.pages(), {0, 2, 3}))
+        (db / "export.pdb").write_bytes(devicesql.build(tables, reference.pages(), {0, 2, 3}))
         return str(self.root)
 
     def test_loops_and_missing_parents_in_the_playlist_tree(self):
-        rows = [pdbwrite.tree_row(2, 0, 1, True, "a"), pdbwrite.tree_row(1, 0, 2, True, "b"),
-                pdbwrite.tree_row(77, 0, 3, False, "orphan"), pdbwrite.tree_row(0, 0, 4, False, "fine"),
-                pdbwrite.tree_row(0, 1, 4, False, "same id twice")]
+        rows = [pdb_parts.tree_row(2, 0, 1, True, "a"), pdb_parts.tree_row(1, 0, 2, True, "b"),
+                pdb_parts.tree_row(77, 0, 3, False, "orphan"), pdb_parts.tree_row(0, 0, 4, False, "fine"),
+                pdb_parts.tree_row(0, 1, 4, False, "same id twice")]
         got = key.read(self.key_with({pdbread.PL_TREE: rows}))
         self.assertEqual([n.name for n in got.nodes], ["fine"])
         self.assertTrue(any("could not be placed" in w for w in got.warnings))
 
     def test_a_tree_thousands_of_levels_deep_is_cut_not_followed(self):
-        rows = [pdbwrite.tree_row(i, 0, i + 1, True, f"f{i}") for i in range(4000)]
+        rows = [pdb_parts.tree_row(i, 0, i + 1, True, f"f{i}") for i in range(4000)]
         got = key.read(self.key_with({pdbread.PL_TREE: rows}))
         depth, level = 0, got.nodes
         while level:
@@ -280,7 +280,7 @@ class HostileDatabases(unittest.TestCase):
         self.assertEqual(depth, key.MAX_DEPTH + 1)
 
     def test_entries_that_point_nowhere(self):
-        rows = [pdbwrite.tree_row(0, 0, 1, False, "P")]
+        rows = [pdb_parts.tree_row(0, 0, 1, False, "P")]
         ents = [struct.pack("<III", 1, 999, 1), struct.pack("<III", 1, 1, 555)]
         got = key.read(self.key_with({pdbread.PL_TREE: rows, pdbread.PL_ENTRIES: ents}))
         self.assertEqual(got.nodes[0].tracks, [])
@@ -295,7 +295,7 @@ class HostileDatabases(unittest.TestCase):
             key.read(self.key_with({pdbread.PL_TREE: [struct.pack("<5I", 0, 0, 0, 1, 0) + long_string]}))
 
     def test_a_page_that_claims_thousands_of_rows(self):
-        path = Path(self.key_with({pdbread.PL_TREE: [pdbwrite.tree_row(0, 0, 1, False, "P")]}))
+        path = Path(self.key_with({pdbread.PL_TREE: [pdb_parts.tree_row(0, 0, 1, False, "P")]}))
         db = path / "PIONEER" / "rekordbox" / "export.pdb"
         data = bytearray(db.read_bytes())
         page = 2 + 2 * pdbread.PL_TREE
@@ -305,8 +305,8 @@ class HostileDatabases(unittest.TestCase):
             key.read(str(path))
 
     def test_two_rows_at_one_place_are_refused(self):
-        path = Path(self.key_with({pdbread.PL_TREE: [pdbwrite.tree_row(0, 0, 1, False, "P"),
-                                                      pdbwrite.tree_row(0, 1, 2, False, "Q")]}))
+        path = Path(self.key_with({pdbread.PL_TREE: [pdb_parts.tree_row(0, 0, 1, False, "P"),
+                                                      pdb_parts.tree_row(0, 1, 2, False, "Q")]}))
         db = path / "PIONEER" / "rekordbox" / "export.pdb"
         data = bytearray(db.read_bytes())
         page = (2 + 2 * pdbread.PL_TREE) * PAGE

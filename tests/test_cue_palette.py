@@ -1,12 +1,14 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.1.0
+# Version du fichier : 1.2.0
 # Fonction du fichier : Checks that hot cue colours match the RGB palette rekordbox writes for a CDJ key.
 
 import unittest
 
 from djapp.export.cdj import anlz, anlzread
 from djapp.model import Cue, Track
+
+from tests import anlz_parts as parts
 
 
 # --------------------------------------------------------
@@ -25,7 +27,7 @@ class DevicePaletteTests(unittest.TestCase):
                 cue = Cue("A", start=83032, hotcue=0, color=f"#{shown:06X}")
                 self.assertEqual(anlz.hot_color(cue), (code, anlz.DEVICE_PALETTE[code]))
         # the 88 byte example of the document: code 46 then FF005C
-        entry = anlz._extended_cue_entry(Cue("", start=83032, hotcue=0, color="#F51E8C"))
+        entry = parts.cue_lists(Track(cues=[Cue("", start=83032, hotcue=0, color="#F51E8C")]), True)[0]
         self.assertEqual(entry[-4:], bytes.fromhex("2EFF005C"))
 
     def test_a_colour_read_back_from_a_key_finds_its_code_again(self):
@@ -45,7 +47,7 @@ class DevicePaletteTests(unittest.TestCase):
 
     def test_a_key_written_then_read_keeps_the_code(self):
         cue = Cue("A", start=1000, hotcue=2, color="#E62828")
-        ext = anlz.pmai(anlz.cue_lists(Track(bpm=120, duration=60, cues=[cue]), True))
+        ext = parts.pmai(parts.cue_lists(Track(bpm=120, duration=60, cues=[cue]), True))
         read = anlzread.parse(ext).cues[0]
         self.assertEqual(read.color, "#FF0000")
         again = Cue("A", start=1000, hotcue=2, color=read.color)

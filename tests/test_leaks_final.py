@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.1.0
+# Version du fichier : 1.2.0
 # Fonction du fichier : Checks that windows, loads, exports and analyses free what they keep, with capped caches and no piling threads.
 
 # Leaks found by measuring (tests/center/memory.py): what a window, a load, an export, an analysis or a write keeps must be gone afterwards.

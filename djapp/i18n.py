@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.1.0
+# Version du fichier : 1.2.0
 # Fonction du fichier : Interface language handling: detects the system language and switches the translated texts.
 
 from __future__ import annotations
@@ -12,9 +12,6 @@ import sys
 LANGUAGES = {
     "en": "English",
     "fr": "Français",
-    "de": "Deutsch",
-    "es": "Español",
-    "zh": "中文",
 }
 SOURCE = "en"
 

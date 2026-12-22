@@ -1,10 +1,9 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.1.0
-# Fonction du fichier : Checks that the waveform keeps the audio pace, so sounds late in a track are drawn where they play.
+# Version du fichier : 1.2.0
+# Fonction du fichier : Checks that the waveform keeps the pace of the audio, so a late sound is drawn where it actually plays.
 
-# the waveform keeps the pace of the audio: a sound late in a track is drawn where it plays.
-# Every column took len // n samples and the tail was dropped: 73 samples for 73.5 at 44.1 kHz,
+# Each column took len // n samples and dropped the tail: 73 samples for 73.5 at 44.1 kHz
 # so a sound at 5:50 was drawn 2.4 s late on the players and in the window
 
 import os
@@ -55,23 +54,7 @@ class WavePaceTests(unittest.TestCase):
                     self.assertAlmostEqual(got, want, delta=1.5 / analysis.DETAIL)
 
     def test_a_late_sound_is_drawn_where_it_plays(self):
-        self.check(analysis.Audio.bands_py)
-
-    @unittest.skipUnless(native.available(), "No built fastcore DLL in this source checkout")
-    def test_the_native_core_keeps_the_same_pace(self):
         self.check(native.bands)
-
-    @unittest.skipUnless(native.available(), "No built fastcore DLL in this source checkout")
-    def test_the_native_core_and_the_reference_agree_to_the_bit(self):
-        for rate, seconds in ((11025, 61.3), (12000, 30.0), (5512, 45.7)):
-            y = clicks(rate, seconds, (1.0, seconds / 2, seconds - 1.0))
-            lo, hi = analysis.filters(rate)
-            for n in (100, 1200, round(seconds * analysis.DETAIL), len(y)):
-                with self.subTest(rate=rate, n=n):
-                    a = native.bands(y, lo, hi, n)
-                    b = analysis.Audio.bands_py(y.copy(), lo, hi, n)
-                    for x, z in zip(a, b, strict=True):
-                        np.testing.assert_array_equal(x, z)
 
     def test_the_last_samples_are_in_the_last_column(self):
         rate = 11025
@@ -79,7 +62,7 @@ class WavePaceTests(unittest.TestCase):
         y[-20:] = 0.8  # in the tail that used to be dropped
         lo, hi = analysis.filters(rate)
         n = 10 * analysis.DETAIL
-        bands = analysis.Audio.bands_py(y, lo, hi, n)
+        bands = native.bands(y, lo, hi, n)
         self.assertGreater(float(np.max(np.stack(bands), axis=0)[-1]), 0.5)
 
     def test_the_columns_start_evenly_and_cover_everything(self):
@@ -121,8 +104,8 @@ class WavePaceTests(unittest.TestCase):
     # the caches made at the old pace are not read again
     def test_the_caches_are_made_again(self):
         self.assertEqual(waveform.WAVE_VERSION, 2)
-        self.assertEqual(usb.ANLZ_VERSION, 9)
-        self.assertEqual(native.VERSION, 4)
+        self.assertEqual(usb.ANLZ_VERSION, 10)
+        self.assertEqual(native.VERSION, 6)
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "a.wav"
             path.write_bytes(b"x")

@@ -1,11 +1,10 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.1.0
-# Fonction du fichier : Drives the whole CDJ USB export: audio copy, export.pdb, analysis files, artwork and settings, in a safe order.
+# Version du fichier : 1.2.0
+# Fonction du fichier : Drives a full export to a USB key for CDJ players: audio copy, analysis files, artwork, export.pdb and checksums, in order.
 
-# Layouts come from rekordbox keys compared byte by byte, and crate-digger research. Only ordinary data files are written.
 # Order matters: audio first, analysis and pictures next, export.pdb last.
-# A player only learns of a track from the database, so a cut in the middle never leaves it pointing to missing files.
+# A player only learns about a track from the database, so a cut in the middle never leaves a database pointing to missing files.
 
 from __future__ import annotations
 
@@ -28,6 +27,7 @@ from ..files import (
     Cancelled,
     Planner,
     Report,
+    check_room,
     copy_all,
     present,
     safe_name,
@@ -40,7 +40,7 @@ from . import anlz, keymerge, pdbwrite, reference, settingsread, validate
 log = logging.getLogger(__name__)
 
 # bump when the analysis writer changes, it is part of every cache key
-ANLZ_VERSION = 9
+ANLZ_VERSION = 10
 
 # rekordbox cuts folder and file names to this length
 NAME_LIMIT = 48
@@ -89,7 +89,7 @@ def place(root: str, t: Track, plan: Planner) -> str:
 def cache_key(t: Track, usb: str) -> str:
     stat = os.stat(t.path)
     cue_fields = [
-        (c.kind, c.start, c.length, c.hotcue, c.name, c.color) for c in t.cues
+        (c.kind, c.start, c.length, c.hotcue, c.name, c.color, c.palette) for c in t.cues
     ]
     fields = (
         ANLZ_VERSION,
@@ -305,7 +305,7 @@ def write_artwork(
         return 0
     folder = art_folder(root)
     on_key = sorted(art_numbers(root)) if merging else [0]
-    highest = max([it.art for it in items] + on_key)
+    highest = max([it.art for it in items] + on_key, default=0)
     number_by_digest: dict[str, int] = {}
     for it in items:
         if it.art:
@@ -375,6 +375,8 @@ class _Run:
     failed: set[int] = field(default_factory=set)
     # tracks of the key that are in no playlist, kept in the database
     extra: list = field(default_factory=list)
+    # the play history of the key, written back with the new track ids (key.KeyData.history)
+    history: list = field(default_factory=list)
     items: list[pdbwrite.Item] = field(default_factory=list)
     copies: list[tuple[str, str]] = field(default_factory=list)
     pending: list[_Analysis] = field(default_factory=list)
@@ -383,6 +385,16 @@ class _Run:
     analysed: int = 0
     # the player settings chosen in the program, as reference.format_choices writes them
     player: str = ""
+    # what the players show beside the track title (reference.SUB_COLUMNS), "" leaves the rows
+    column: str = ""
+    # the DEVSETTING display choices, as reference.format_display writes them
+    display: str = ""
+    # the top menu categories, as reference.format_categories writes them, "" = rekordbox's
+    categories: str = ""
+    # the sort list of the players, as reference.format_sorts writes it, "" = rekordbox's
+    sorts: str = ""
+    # a key left with no track is still written: taking its last playlists off must show
+    allow_empty: bool = False
 
     def say(self, percent: int, message: str):
         if self.progress:
@@ -422,6 +434,19 @@ class _Run:
                 self.target[t.uid] = where
                 self.from_key.add(id(t))
                 self.extra.append(t)
+        # attention -> bug = a track of the history that left every playlist (a playlist of the
+        # key replaced by one without it) left the database, and its plays with it: such a
+        # track stays like the extra ones above, its file is still on the key
+        kept = wanted | {key.key_path(self.root, t.path).lower() for t in self.extra}
+        for _ident, _name, tracks in old.history:
+            for t in tracks:
+                where = key.key_path(self.root, t.path)
+                if where.lower() not in kept:
+                    kept.add(where.lower())
+                    self.target[t.uid] = where
+                    self.from_key.add(id(t))
+                    self.extra.append(t)
+        self.history = old.history
         rep = self.rep
         rep.kept = keymerge.count_playlists(old.nodes) - len(rep.replaced)
         rep.added = new_count - len(rep.replaced)
@@ -437,6 +462,9 @@ class _Run:
         for t in [*unique_tracks(self.nodes), *self.extra]:
             if not present(t):
                 self.rep.missing.append(t.path or t.title)
+                # a file gone from the key is not a file this export failed to bring
+                if id(t) in self.from_key:
+                    self.rep.key_lost.append(t.path or t.title)
                 continue
             number = len(self.items) + 1
             if self.old is not None and id(t) in self.from_key:
@@ -511,12 +539,17 @@ class _Run:
         default = min(MAX_ANALYSIS_WORKERS, os.cpu_count() or 1)
         return max(1, min(self.processes or default, len(self.pending) or 1))
 
-    def copy_and_analyse(self, store):
-        self.analysed = self.rep.cached
+    # the audio to copy, and the room for it: asked before anything is written to the key.
+    # The two analysis files of a track are estimated at half a megabyte
+    def plan_copies(self):
         self.copies = [
             (it.track.path, os.path.join(self.root, it.path.lstrip("/")))
             for it in self.items
         ]
+        check_room(self.copies, 512 << 10)
+
+    def copy_and_analyse(self, store):
+        self.analysed = self.rep.cached
         with ProcessPoolExecutor(self.worker_count()) as pool:
             futures = {
                 pool.submit(anlz_job, job.item.track, job.item.path): job
@@ -564,12 +597,21 @@ class _Run:
         } | {id(it) for it in self.items if id(it) in self.failed}
         if not lost:
             return
-        for it in self.items:
-            if id(it) in lost:
-                name = it.track.title or os.path.basename(it.track.path)
-                self.rep.errors.append(
-                    f"{name}: its audio is not on the key, it is left out of the database"
-                )
+        for it, (_, copy_file) in zip(self.items, self.copies, strict=True):
+            if id(it) not in lost:
+                continue
+            # attention -> bug = a track of a playlist already on the key whose file is gone was
+            # called an error of this export, twice (here and by the check of the files): it is
+            # named apart and leaves the list of files
+            if id(it.track) in self.from_key and id(it) not in self.failed:
+                self.rep.key_lost.append(it.track.path or it.track.title)
+                if self.man:
+                    self.man.drop(copy_file)
+                continue
+            name = it.track.title or os.path.basename(it.track.path)
+            self.rep.errors.append(
+                f"{name}: its audio is not on the key, it is left out of the database"
+            )
         self.items = [it for it in self.items if id(it) not in lost]
         self.rep.tracks = len(self.items) + len(self.rep.missing)
 
@@ -586,18 +628,47 @@ class _Run:
         os.makedirs(db_folder, exist_ok=True)
         db_file = os.path.join(db_folder, DATABASE_FILE)
         self.rep.backup = keymerge.backup(db_file)
-        data = pdbwrite.write(self.items, self.nodes, db_file)
+        data = pdbwrite.write(
+            self.items,
+            self.nodes,
+            db_file,
+            static=reference.pages(self.column, self.categories, self.sorts),
+            history=self.played_history(),
+        )
         prune_artwork(self.items, self.root)
         return db_file, data
+
+    # The history lists of the key (ids kept) and their entries under the new track ids, matched
+    # by the path on the key. A track that did not reach the database (missing file, failed
+    # analysis) leaves its list, the others close the gap.
+    def played_history(self) -> tuple[list, list]:
+        ids = {it.path.lower(): it.id for it in self.items}
+        lists, plays, lost = [], [], 0
+        for ident, name, tracks in self.history:
+            lists.append((ident, name))
+            place = 0
+            for t in tracks:
+                where = self.target.get(t.uid) or key.key_path(self.root, t.path)
+                found = ids.get(where.lower())
+                if found:
+                    place += 1
+                    plays.append((found, ident, place))
+                else:
+                    lost += 1
+        if lost:
+            log.warning("play history entries whose track is no longer in the database: %d", lost)
+        return lists, plays
 
     def write_settings(self):
         self.say(PERCENT_SETTINGS, "Writing the preference files...")
         folder = os.path.join(self.root, PIONEER_DIR)
-        reference.copy_settings(folder, self.player)
+        reference.copy_settings(folder, self.player, self.display)
         chosen = reference.parse_choices(self.player)
+        shown = reference.parse_display(self.display)
         # the choices go into a file that was there before, a file written just now has them already
         self.rep.settings_problems = settingsread.apply(folder, chosen)
-        self.rep.settings_set = len(chosen)
+        self.rep.settings_problems += settingsread.apply(folder, shown, "DEVSETTING.DAT")
+        self.rep.settings_set = len(chosen) + len(shown)
         for problem in settingsread.check(folder):
             if problem not in self.rep.settings_problems:
                 self.rep.settings_problems.append(problem)
@@ -613,8 +684,9 @@ class _Run:
         self.plan_targets()
         self.merge_with_key()
         self.build_items()
-        if not self.items:
+        if not self.items and not self.allow_empty:
             return self.rep
+        self.plan_copies()
         inherited = self.inherited_artwork()
 
         store = cache_dir() / "anlz"
@@ -623,7 +695,7 @@ class _Run:
         self.reuse_or_queue(store)
         self.copy_and_analyse(store)
         self.record_sizes_and_drop_lost()
-        if not self.items:
+        if not self.items and not self.allow_empty:
             return self.rep
 
         self.write_pictures(inherited)
@@ -645,9 +717,28 @@ def export(
     man: Manifest | None = None,
     old: key.KeyData | None = None,
     player: str = "",
+    column: str = "",
+    display: str = "",
+    categories: str = "",
+    sorts: str = "",
+    allow_empty: bool = False,
 ) -> Report:
     report = Report(path=root)
     run = _Run(
-        nodes, root, verify, processes, progress, cancel, man, old, report, player=player
+        nodes,
+        root,
+        verify,
+        processes,
+        progress,
+        cancel,
+        man,
+        old,
+        report,
+        player=player,
+        column=column,
+        display=display,
+        categories=categories,
+        sorts=sorts,
+        allow_empty=allow_empty,
     )
     return run.run()

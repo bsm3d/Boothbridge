@@ -1,13 +1,13 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.1.0
+# Version du fichier : 1.2.0
 # Fonction du fichier : Checks that the optimised beat analysis and band filters give the same results as their reference versions.
 
 import unittest
 from unittest.mock import patch
 
 import numpy as np
-from djapp import analysis, beatdetect
+from djapp import analysis, beatdetect, native
 from scipy.signal import sosfilt
 
 
@@ -118,7 +118,7 @@ class AnalysisOptimizationTests(unittest.TestCase):
             before = samples.copy()
             for columns in (100, 400, 1200, 8001):
                 with self.subTest(columns=columns):
-                    actual = analysis.Audio.bands_py(samples, lo, hi, columns)
+                    actual = native.bands(samples, lo, hi, columns)
                     expected = reference_bands(samples, lo, hi, columns)
                     np.testing.assert_array_equal(actual, expected)
             np.testing.assert_array_equal(samples, before)

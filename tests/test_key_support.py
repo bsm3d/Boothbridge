@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.1.0
+# Version du fichier : 1.2.0
 # Fonction du fichier : Shared helpers for the key tests: synthetic WAV libraries, seeded models and comparison with key output.
 
 import contextlib
@@ -17,6 +17,8 @@ import soundfile
 from djapp import export, settings
 from djapp.export.cdj import anlz, usb
 from djapp.model import CUE, LOAD, LOOP, Cue, Node, Track, playlists
+
+from tests import anlz_parts as parts
 
 RATE = 11025
 TODAY = time.strftime("%Y-%m-%d")
@@ -155,7 +157,7 @@ def track_view(t: Track) -> dict:
             "track_no": t.track_no, "disc_no": t.disc_no, "plays": t.plays, "rating": min(5, t.rating),
             "color": t.color, "tempo": round(t.bpm * 100), "key": t.key, "bitrate": t.bitrate,
             "samplerate": t.samplerate or 44100, "seconds": round(t.duration), "added": t.added or TODAY,
-            "beats": anlz.beats(t), "hot": hot, "memory": mem}
+            "beats": parts.beats(t), "hot": hot, "memory": mem}
 
 
 def tree_view(nodes: list[Node]):

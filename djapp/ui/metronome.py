@@ -1,7 +1,7 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.1.0
-# Fonction du fichier : PCM click track generator and Qt metronome controls that follow the preview clock.
+# Version du fichier : 1.2.0
+# Fonction du fichier : Metronome click track in PCM, buffered on its own audio output and following the preview clock, with its controls.
 
 from __future__ import annotations
 
@@ -342,9 +342,9 @@ class MetronomeControls(QWidget):
             )
         )
         bar.addWidget(self.button)
-        volume_label = QLabel(tr("Vol"))
-        volume_label.setToolTip(tr("Metronome click volume"))
-        bar.addWidget(volume_label)
+        self.volume_label = QLabel(tr("Vol"))
+        self.volume_label.setToolTip(tr("Metronome click volume"))
+        bar.addWidget(self.volume_label)
         self.volume = QSlider(Qt.Horizontal)
         self.volume.setRange(0, 100)
         self.volume.setFixedWidth(58 if compact else 70)
@@ -352,9 +352,9 @@ class MetronomeControls(QWidget):
         self.volume.setAccessibleName(tr("Metronome volume"))
         self.volume.valueChanged.connect(lambda v=None, *_: engine.metronome.set_volume(v / 100))
         bar.addWidget(self.volume)
-        offset_label = QLabel(tr("Offset"))
-        offset_label.setToolTip(tr("Metronome click timing offset"))
-        bar.addWidget(offset_label)
+        self.offset_label = QLabel(tr("Offset"))
+        self.offset_label.setToolTip(tr("Metronome click timing offset"))
+        bar.addWidget(self.offset_label)
         self.offset = QSpinBox()
         self.offset.setRange(-250, 250)
         self.offset.setSuffix(tr(" ms"))
@@ -390,9 +390,11 @@ class MetronomeControls(QWidget):
         self.volume.blockSignals(True)
         self.volume.setValue(round(metro.volume * 100))
         self.volume.blockSignals(False)
-        self.offset.blockSignals(True)
-        self.offset.setValue(metro.offset_ms)
-        self.offset.blockSignals(False)
+        # attention -> bug = the box was rewritten at each tick: typing "-5" was wiped at the "-"
+        if self.offset.value() != metro.offset_ms and not self.offset.hasFocus():
+            self.offset.blockSignals(True)
+            self.offset.setValue(metro.offset_ms)
+            self.offset.blockSignals(False)
         self.status.setText(
             tr("Playing another track")
             if other

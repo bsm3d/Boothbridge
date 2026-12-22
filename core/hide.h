@@ -1,11 +1,9 @@
 // Boothbridge
 // © Benoit Saint-Moulin - 2026
-// Version du fichier : 1.1.0
-// Fonction du fichier : Header that renames the exported symbols and obscures format constants in the native core binary.
+// Version du fichier : 1.2.0
+// Fonction du fichier : Header that obfuscates exported names and format constants in the native core binary (this is not encryption).
 
-//
-// Not encryption: it makes a static read of the binary slower, nothing more. The results are
-// the same, the tests compare every byte with the Python reference.
+// Not encryption: it only makes a static read of the binary slower. Results are the same, the tests compare every byte with recorded outputs.
 
 #pragma once
 
@@ -21,6 +19,8 @@
 #define bb_fold q4
 #define bb_bands q5
 #define bb_phase_hist q6
+#define bb_page q7
+#define bb_string_row q8
 
 // ---- numbers: v is stored xored with MASK and put back through a volatile read, so that
 // the compiler cannot fold it into the instruction

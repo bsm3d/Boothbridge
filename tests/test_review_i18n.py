@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.1.0
+# Version du fichier : 1.2.0
 # Fonction du fichier : Checks that the format helper process receives the program's language from the environment.
 
 import importlib.util
@@ -91,7 +91,7 @@ class FormatProgressTextsTests(unittest.TestCase):
 
     def test_every_progress_text_of_the_writer_is_translated(self):
         english = self.run_format("en")
-        for code in ("fr", "de", "es", "zh"):
+        for code in ("fr",):
             with self.subTest(code):
                 texts = self.run_format(code)
                 self.assertEqual(len(texts), len(english))
@@ -100,7 +100,7 @@ class FormatProgressTextsTests(unittest.TestCase):
 
 # ------------------------------------------------------------
 class BuildKeepsQtTranslationsTests(unittest.TestCase):
-    def test_the_prune_keeps_the_qt_files_of_the_four_languages(self):
+    def test_the_prune_keeps_the_qt_file_of_french(self):
         spec = importlib.util.spec_from_file_location("bb_build_review", ROOT / "build.py")
         build = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(build)
@@ -116,7 +116,7 @@ class BuildKeepsQtTranslationsTests(unittest.TestCase):
                 build.prune()
             self.assertEqual(
                 sorted(p.name for p in tr.iterdir()),
-                ["qtbase_de.qm", "qtbase_es.qm", "qtbase_fr.qm", "qtbase_zh_CN.qm"],
+                ["qtbase_fr.qm"],
             )
 
 

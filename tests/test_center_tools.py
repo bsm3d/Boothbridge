@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.1.0
+# Version du fichier : 1.2.0
 # Fonction du fichier : Self tests of the test center tools: monkey driver, random scenarios, memory runs and command line.
 
 # The long runs happen in child processes, as they do for the user, and the independent ones run side by side.

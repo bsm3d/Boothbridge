@@ -1,10 +1,9 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.1.0
+# Version du fichier : 1.2.0
 # Fonction du fichier : Pytest setup that points the offscreen Qt platform at the Windows system fonts so layout tests match a real screen.
 
-# the offscreen Qt platform has no font database on Windows, so every text measures about
-# 2.4 times too wide and the layout tests see windows that do not exist for a real user.
+# The offscreen Qt platform has no font database on Windows: every text measures about 2.4 times too wide, and layout tests see windows a user would not
 # Pointing it at the system fonts gives the widths Segoe UI really has
 
 import os
@@ -39,7 +38,9 @@ def no_support_link(monkeypatch):
 def no_qt_decoder_in_process(monkeypatch):
     import djapp.analysis as analysis
 
-    def unavailable(path):
+    def unavailable(path, cancel=None):
         raise RuntimeError("The Qt decoder is not used inside the test process")
 
+    # a test that has its QApplication can still reach the real one
+    unavailable.real = analysis.read_qt
     monkeypatch.setattr(analysis, "read_qt", unavailable)

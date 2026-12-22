@@ -1,10 +1,10 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.1.0
-# Fonction du fichier : Checks that the exporters handle extreme track values such as bad ratings, long titles and odd device names.
+# Version du fichier : 1.2.0
+# Fonction du fichier : Checks what the exporters do with extreme or damaged track values, such as out of range ratings and very long titles.
 
-# Extreme values a damaged collection can hold: rating -1, colour 99, a 100 000 character title, half a surrogate pair.
-# Also device names in file names and two songs with one name. Found by pushing extreme tracks through every writer.
+# Values a damaged collection can hold: a rating of -1, a colour of 99, a 100 000 character title, half a surrogate pair
+# Device names in file names, and two songs with one name in a file export; found by pushing extreme tracks through every writer
 
 import unittest
 import xml.etree.ElementTree as ET
@@ -119,7 +119,8 @@ class EveryWriterTests(unittest.TestCase):
                     out = self.root / f"{fmt[:3]}{abs(hash(label))}"
                     export.run(fmt, [Node("playlist", "P", tracks=[self.track(**fields)])], str(out), self.cfg())
                     ET.parse(out / name)  # well formed
-                    self.assertEqual(len(list(playlists(sources.load(str(out / name))))), 1)
+                    # a collection is read whole: its playlists and the playlist All tracks
+                    self.assertEqual(len(list(playlists(sources.load(str(out / name))))), 2)
 
     def test_a_cue_colour_or_a_uuid_with_control_characters_leaves_the_nml_well_formed(self):
         t = self.track(cues=[Cue(name="c", start=1000.0, hotcue=0, color="#\x01FF\x1f00")])

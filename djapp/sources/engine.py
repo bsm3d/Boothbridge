@@ -1,11 +1,11 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.1.0
-# Fonction du fichier : Denon Engine DJ library reader, opened read-only, with the tracks, playlists, cues and loops from its SQLite file.
+# Version du fichier : 1.2.0
+# Fonction du fichier : Reader for Denon Engine DJ libraries (m.db), opened read-only, with tracks, playlists and performance data blobs.
 
-# Engine Library/Database2/m.db is a plain SQLite file that Denon documents for third-party tools, only ever opened read-only (protected.py refuses non-SQLite).
-# Read: Track (tags, relative path, key 0-23, rating 0-100), Playlist tree, PlaylistEntity in nextEntityId order, other-database entries by databaseUuid, trackId.
-# zlib blobs in PerformanceData are checked for sense: a bad one leaves the track with tags and no cues, never a wrong cue. Engine Prime 1.x is not read.
+# Reads Engine Library/Database2/m.db, opened read only (Denon documents it for third-party tools). Engine Prime 1.x libraries (m.db and p.db) are not read.
+# Tracks: tags, path relative to the Engine Library folder, key (0-23), rating (0-100). Playlists: tree, sibling order via nextListId, entries via nextEntityId.
+# PerformanceData zlib blobs come from public docs, so every number is checked for sense: a bad blob leaves the track with its tags and no cues, never a wrong cue.
 
 from __future__ import annotations
 

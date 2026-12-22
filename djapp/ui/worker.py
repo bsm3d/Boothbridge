@@ -1,7 +1,7 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.1.0
-# Fonction du fichier : Background job thread for collection loading and exports, kept alive until it ends and stopped at exit.
+# Version du fichier : 1.2.0
+# Fonction du fichier : Background job thread wrapper for loading collections and exporting, kept alive until it finishes.
 
 from __future__ import annotations
 
@@ -39,6 +39,8 @@ def stop_all(ms: int = 5000) -> bool:
             stopped = False
     return stopped
 
+# --------------------------------------------------------------
+# runs fn(progress=..., cancel=...) away from the GUI, reports through signals
 # what a job hands to its function as progress: called with (percent, message), and .phase(name) starts a stage
 class Say:
     def __init__(self, job):
@@ -50,8 +52,6 @@ class Say:
     def phase(self, name):
         self.job.phase.emit(name)
 
-# --------------------------------------------------------------
-# runs fn(progress=..., cancel=...) away from the GUI, reports through signals
 class Job(QThread):
     progress = Signal(int, str)
     # a job with two stages says when the second one starts ("verify"): the window shows a gauge for each

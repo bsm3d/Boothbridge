@@ -1,7 +1,7 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.1.0
-# Fonction du fichier : Lists removable USB and SD drives and formats them to FAT32 on Windows, Linux and macOS.
+# Version du fichier : 1.2.0
+# Fonction du fichier : Lists removable USB and SD drives and formats them as FAT32 on Windows, Linux and macOS, with eject support.
 
 # Windows: diskpart cleans the drive, fat32.py writes MBR and FAT32 on the raw drive (no 32 GB limit), then Windows mounts the new volume.
 # Raw access needs administrator rights: this program starts again (--format-disk) through UAC, osascript or pkexec, and checks the drive again before writing.
@@ -32,6 +32,21 @@ PROGRESS_PREFIX = "bb_format_"
 HELPER_FLAG = "--format-disk"
 
 # --------------------------------------------------------
+# The partition table as one of MBR, GPT, APM or RAW, whatever the system calls it: diskutil says
+# GUID_partition_scheme, FDisk_partition_scheme or Apple_partition_scheme, lsblk says gpt or dos. A
+# name it does not know is kept as it is.
+def partition_style(name: str) -> str:
+    known = {
+        "gpt": "GPT",
+        "guid_partition_scheme": "GPT",
+        "mbr": "MBR",
+        "dos": "MBR",
+        "fdisk_partition_scheme": "MBR",
+        "apple_partition_scheme": "APM",
+        "raw": "RAW",
+    }
+    return known.get((name or "").strip().lower(), name or "")
+
 @dataclass
 class Drive:
     id: str  # disk number on Windows, device path elsewhere
@@ -39,7 +54,7 @@ class Drive:
     size: int
     bps: int = 512
     serial: str = ""
-    style: str = ""  # MBR, GPT or RAW
+    style: str = ""  # MBR, GPT, APM or RAW (partition_style)
     mounts: list[str] = field(default_factory=list)  # E:\ or /media/x
     volumes: list[str] = field(default_factory=list)
 
@@ -183,7 +198,7 @@ def list_linux() -> list[Drive]:
                 int(d["size"]),
                 int(d.get("log-sec") or 512),
                 plain(d.get("serial") or ""),
-                (d.get("pttype") or "RAW").upper(),
+                partition_style(d.get("pttype") or "RAW"),
                 mounts,
                 [
                     describe(
@@ -236,7 +251,7 @@ def list_mac() -> list[Drive]:
                 int(d.get("Size", 0)),
                 int(info.get("DeviceBlockSize", 512)),
                 "",
-                info.get("Content", ""),
+                partition_style(info.get("Content", "")),
                 [p["MountPoint"] for p in parts if p.get("MountPoint")],
                 [
                     describe(
@@ -568,7 +583,13 @@ def helper_main(argv: list[str]) -> int:
         try:
             d = check(
                 Drive(
-                    opt("--format-disk"), "", int(opt("--size")), serial=opt("--serial")
+                    opt("--format-disk"),
+                    "",
+                    int(opt("--size")),
+                    serial=opt("--serial"),
+                    # attention -> bug = the helper rebuilt the drive with no volumes, so check() found a key that holds one
+                    # always "changed" and the formatting never ran with administrator rights
+                    volumes=[v for v in opt("--volumes").split("|") if v],
                 )
             )
             say("pct:2", tr("Starting"))
@@ -605,6 +626,8 @@ def helper_args(d: Drive, label: str, path: str) -> list[str]:
         str(d.size),
         "--serial",
         d.serial,
+        "--volumes",
+        "|".join(d.volumes),
         "--label",
         label,
         "--progress",

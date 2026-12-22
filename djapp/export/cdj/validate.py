@@ -1,9 +1,8 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.1.0
-# Fonction du fichier : Strict sanity checks on the export.pdb and ANLZ bytes, run before the files are published to the key.
+# Version du fichier : 1.2.0
+# Fonction du fichier : Strict sanity checks on the export.pdb and ANLZ bytes before they are published to the key.
 
-# Layout as seen in rekordbox exports and the crate-digger notes, no Pioneer software used.
 # Strict on purpose: made for the files this exporter generates, not for everything rekordbox could write.
 
 import contextlib

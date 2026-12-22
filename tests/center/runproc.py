@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.1.0
+# Version du fichier : 1.2.0
 # Fonction du fichier : QProcess wrapper that runs a test child process with live output, a time limit and a Stop that kills its tree.
 
 from __future__ import annotations

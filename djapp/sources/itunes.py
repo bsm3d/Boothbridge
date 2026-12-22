@@ -1,7 +1,7 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.1.0
-# Fonction du fichier : Reader for the iTunes and Music Library.xml property list, with tracks and playlists but no cues or grids.
+# Version du fichier : 1.2.0
+# Fonction du fichier : Reader for iTunes and Music Library.xml exports: tracks by id and playlists, with binary libraries never opened.
 
 # File > Library > Export Library writes a property list in XML: Tracks, a dictionary of tracks by id, and
 # Playlists, an array of dictionaries whose Playlist Items are track ids. There is no cue point, no grid and no key
@@ -124,8 +124,7 @@ def read_track(d: dict) -> Track | None:
 
 # ------------------------------------------------------------
 # The library is read as a dictionary in one pass: Tracks one track at a time, Playlist Items one item at a time, so a big XML is never held whole.
-# A playlist that comes before Tracks keeps ids instead, resolved at the end.
-# Every dictionary pairs keys and values by position; a key that is not one drops its value.
+# A playlist that comes before Tracks keeps ids, resolved at the end. Keys and values pair by position; a key that is not one drops its value.
 def read_library(path: str, name: str, cb, found) -> tuple[dict, dict[str, Track]]:
     lib: dict = {}
     raw: dict = {}

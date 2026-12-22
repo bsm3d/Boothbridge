@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.1.0
+# Version du fichier : 1.2.0
 # Fonction du fichier : Checks the playlist details panel of the window, run offscreen against copied track data.
 
 import copy
@@ -95,7 +95,7 @@ class PlaylistDetailsTests(unittest.TestCase):
             self.window.detect_cancel.mapTo(self.window, self.window.detect_cancel.rect().bottomRight()),
         ))
 
-    def test_search_and_private_tools_share_one_row(self):
+    def test_search_and_tools_share_one_row(self):
         layout = self.window.layout()
         self.assertEqual(layout.count(), 4)
         top = self.window.player.toolbar.itemAtPosition(1, 0).widget().layout()

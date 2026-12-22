@@ -1,7 +1,7 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.1.0
-# Fonction du fichier : Helpers shared by the XML and folder-based exports: name cleaning, XML writing and track location.
+# Version du fichier : 1.2.0
+# Fonction du fichier : Helpers shared by the file exports: audio copy, XML output with control characters removed, and folder naming.
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ import threading
 import xml.etree.ElementTree as ET
 
 from ..model import Node, Track, unique_tracks
-from .files import Planner, Report, copy_all, present, safe_name, same_content
+from .files import Planner, Report, check_room, copy_all, present, safe_name, same_content
 from .manifest import Manifest, replace
 
 # 255 chars max on Windows, room left for the (2) of a name already taken
@@ -90,6 +90,7 @@ def copy_tracks(
         dst = os.path.join(out, rel)
         moved[t.uid] = dst
         jobs.append((t.path, dst))
+    check_room(jobs)
     rep.errors += copy_all(jobs, verify, cancel, progress, man)
     return moved
 

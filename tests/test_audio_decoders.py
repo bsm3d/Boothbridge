@@ -1,7 +1,7 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.1.0
-# Fonction du fichier : Checks that each supported audio format decodes correctly, with the native decoders run in a child process.
+# Version du fichier : 1.2.0
+# Fonction du fichier : Checks the audio decoders for each format, read only access, and the librosa fallback when a decoder fails.
 
 import os
 import subprocess
@@ -215,7 +215,7 @@ class AudioDecoderTests(unittest.TestCase):
     def test_beat_detection_cancel_after_decode_does_not_analyze(self):
         cancel = threading.Event()
 
-        def decode(path):
+        def decode(path, given_up=None):
             cancel.set()
             return np.ones(100), 4000, 400
 

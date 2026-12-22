@@ -1,10 +1,11 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.1.0
-# Fonction du fichier : Mixxx export that writes a standalone mixxxdb.sqlite database at schema version 39, never touching a profile.
+# Version du fichier : 1.2.0
+# Fonction du fichier : Writes a standalone Mixxx library database (schema 39) with tracks, cues and playlists, never touching a Mixxx profile.
 
-# Never touches a Mixxx profile: writes its own mixxxdb.sqlite in the export folder, and refuses a folder that already holds one.
-# The user copies it into a backed up profile with Mixxx closed. DDL is Mixxx 2.5 (res/schema.xml, revision 39) after all migrations, so Mixxx migrates it forward.
+# Never touches a Mixxx profile: it writes its own database in the export folder and refuses a folder that already holds one.
+# The DDL below is the state of Mixxx 2.5 (res/schema.xml, revision 39) after all its migrations, so Mixxx migrates it forward like any older library.
+# The user copies it into a backed up profile with Mixxx closed.
 
 from __future__ import annotations
 

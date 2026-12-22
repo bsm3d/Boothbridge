@@ -1,11 +1,10 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.1.0
-# Fonction du fichier : Writes an MBR and FAT32 layout onto a whole drive, raw or as an image, for the DJ players to read.
+# Version du fichier : 1.2.0
+# Fonction du fichier : Writes an MBR partition table and a FAT32 volume directly on a raw drive or image, avoiding the 32 GB Windows limit.
 
-# Writes a blank MBR disk with one FAT32 partition on a raw drive (PhysicalDriveN on Windows, /dev/sdX on Linux) or an image file. No 32 GB limit of the Windows formatter.
-# Whatever was on the drive is wiped: the first and last 8 MiB are zeroed and every sector of the FAT area is written, so no old signature survives.
-# 32 KB clusters are the default above that size.
+# Writes a blank MBR disk with one FAT32 partition on a raw drive or an image file. Avoids the 32 GB limit of the Windows formatter.
+# Whatever was on the drive (GPT, APFS, HFS+, ext4, NTFS...) is wiped: first and last 8 MiB zeroed, every sector of the FAT area written, so no old signature survives.
 
 from __future__ import annotations
 

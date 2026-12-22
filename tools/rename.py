@@ -1,10 +1,9 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.1.0
-# Fonction du fichier : Renames the program everywhere its name cannot be read at run time, showing the changes unless --apply is given.
+# Version du fichier : 1.2.0
+# Fonction du fichier : Renames the program everywhere by rewriting its name in texts and file names, showing the changes before applying.
 
-# Dry run unless --apply is given. Texts, the spec, the installer script and a few file names are rewritten here, in the spellings Name, name and NAME.
-# The name itself is a value in djapp/brand.py.
+# The name is a value in djapp/brand.py; what cannot read it at run time is rewritten here, in the spellings Name, name and NAME
 # python tools/rename.py NEWNAME
 
 from __future__ import annotations

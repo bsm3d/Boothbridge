@@ -1,11 +1,10 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.1.0
-# Fonction du fichier : Reader for ANLZ analysis files that returns path, frame count, beat grid and cues, with size checks.
+# Version du fichier : 1.2.0
+# Fonction du fichier : Reader of the ANLZ analysis files of a CDJ key, returning path, beat grid and cues, with strict length checks.
 
-# Counterpart of anlz.py: path, frame count, beat grid (tempo and anchor) and cues from the analysis files. Big endian, nothing from Pioneer software.
-# Only PPTH, PVBR, PQTZ, PCOB and PCO2 are read, other sections skipped by length. Every length is checked against the file size first: the key can come from anywhere.
-# Only AnlzError escapes.
+# Reader of ANLZ0000.DAT and .EXT, counterpart of anlz.py: path, frame count, beat grid and cues. Nothing from Pioneer software. Big endian.
+# Only PPTH, PVBR, PQTZ, PCOB and PCO2 are read, waveforms are skipped by length. Every length is checked against the file size first; only AnlzError escapes.
 
 from __future__ import annotations
 
@@ -28,6 +27,7 @@ VBR_COUNT_BYTES = 4
 BEAT_ENTRY_BYTES = 8  # beat in bar (2), tempo x 100 (2), time in ms (4)
 BEAT_HEADER_MIN = 24
 BEAT_COUNT_AT = 20
+BEAT_SHIFT_AT = 0x12
 PCOB_HEADER_MIN = 24
 PCO2_HEADER_MIN = 20
 PCOB_COUNT_AT = 18
@@ -161,9 +161,9 @@ def _read_cue_entries(
     return cues
 
 # --------------------------------------------------------
-# Returns (anchor in ms, bpm) from the PQTZ entries.
-# The writer rounds every beat to a millisecond, so the middle of that range is taken: writing the grid again gives the same bytes.
-# The anchor is always a beat 1 (the first beat if it opens a bar, else the beat 1 before it). An uneven grid keeps the time of its first beat 1.
+# (anchor in ms, bpm) from the PQTZ entries. The writer rounds each beat to a millisecond, so many anchors give back the same beats.
+# The middle of that range is taken, so writing the grid again gives the same bytes. The anchor is a beat 1: the first beat if it opens a bar, else the one before it.
+# An uneven grid, as a hand edited one, keeps the time of its first beat 1.
 def _fit_grid(entries: list[tuple[int, int, int]]) -> tuple[float | None, float]:
     tempo = next((t for _, t, _ in entries if t), 0)
     if not entries or not tempo:
@@ -215,7 +215,12 @@ def _read_beat_grid(win: _Window, got: _Collected, pos: int, head_len: int, size
         raise AnlzError("the beat count does not match the section")
     got.out.beats = count
     raw = win.take(pos + head_len, BEAT_ENTRY_BYTES * min(count, MAX_BEATS))
-    got.grid_entries = list(struct.iter_unpack(">HHI", raw))
+    # rekordbox shifts a whole grid with the signed ms at 0x12 and leaves the beats as they were
+    # (rbxport rbl-anlz lib.rs grid_offset, docs Beat grid)
+    shift = win.number(pos + BEAT_SHIFT_AT, ">h")
+    got.grid_entries = [
+        (beat, tempo, when + shift) for beat, tempo, when in struct.iter_unpack(">HHI", raw)
+    ]
 
 def _read_cue_list(
     win: _Window, got: _Collected, pos: int, head_len: int, size: int, extended: bool

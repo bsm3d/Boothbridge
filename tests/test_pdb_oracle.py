@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.1.0
+# Version du fichier : 1.2.0
 # Fonction du fichier : Compares Boothbridge's export.pdb with one rekordbox wrote for the same three tracks, layout and live rows.
 
 """The fixture is the export.pdb rekordbox 6 wrote for three tracks (no audio in the
@@ -15,7 +15,8 @@ import pytest
 from djapp import keys
 from djapp.export.cdj import pdbwrite as P
 from djapp.export.cdj.reference import PAGES
-from djapp.export.cdj.devicesql import HEAP, dstr, index_size
+from djapp import native
+from djapp.export.cdj.devicesql import HEAP, index_size
 from djapp.export.cdj.pdbread import dstr as rstr, read, rows, track_strings
 from djapp.model import Node, Track
 
@@ -47,7 +48,7 @@ def ours(ref, tmp_path_factory):
         alb = albums.get(f("<I", r, 0x40)[0], ("", 0))
         t = Track(title=s[17], comment=s[16], artist=artists.get(f("<I", r, 0x44)[0], ""),
                   album=alb[0], album_artist=artists.get(alb[1], ""),
-                  genre=genres.get(f("<I", r, 0x3c)[0], ""), added=s[10],
+                  genre=genres.get(f("<I", r, 0x3c)[0], ""), added=s[15] or s[10],
                   samplerate=f("<I", r, 0x08)[0], bitrate=f("<I", r, 0x30)[0],
                   track_no=f("<I", r, 0x34)[0], bpm=f("<I", r, 0x38)[0] / 100,
                   disc_no=f("<H", r, 0x4c)[0], plays=f("<H", r, 0x4e)[0], year=f("<H", r, 0x50)[0],
@@ -122,8 +123,12 @@ def test_long_strings_aligned(ours):
             if r[o] in (0x40, 0x90):
                 assert o % 4 == 0
 
+# a row of one string, as the core writes it: the empty string, a short one, a UTF-16 one, a long one, each row ending on a 4 byte boundary
 def test_dstr():
-    assert dstr("") == b"\x03"
-    assert dstr("ON") == b"\x07ON"
-    assert dstr("Röyksopp")[:4] == b"\x90\x14\x00\x00"
-    assert dstr("x" * 127)[:4] == b"\x40\x83\x00\x00"
+    assert native.string_row(b"", "") == b"\x03\x00\x00\x00"
+    assert native.string_row(b"", "ON") == b"\x07ON\x00"
+    assert native.string_row(b"", "Röyksopp")[:4] == b"\x90\x14\x00\x00"
+    assert native.string_row(b"", "x" * 127)[:4] == b"\x40\x83\x00\x00"
+    # a long string starts on a boundary, a short one follows the fixed part
+    assert native.string_row(b"abcdef", "x" * 127)[:12] == b"abcdef\x00\x00\x40\x83\x00\x00"
+    assert native.string_row(b"abcdef", "ON") == b"abcdef\x07ON\x00\x00\x00"

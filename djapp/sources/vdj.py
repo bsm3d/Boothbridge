@@ -1,10 +1,9 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.1.0
-# Fonction du fichier : VirtualDJ reader for database.xml, playlists and vdjfolder files, with cues and analysis values.
+# Version du fichier : 1.2.0
+# Fonction du fichier : Reader for VirtualDJ data: the database.xml tracks with cue points and analysis, and playlists on disk.
 
-# database.xml holds every track with its cues (Poi) and its analysis (Scan).
-# Playlists live beside it: Playlists/*.m3u and Folders/**/*.vdjfolder, the folder tree on disk becomes the playlist tree.
+# database.xml holds every track, its cues (Poi) and analysis (Scan). Playlists: Playlists/*.m3u and Folders/**/*.vdjfolder, folder tree kept.
 # Scan Bpm is the time between two beats in seconds, not beats per minute.
 
 from __future__ import annotations

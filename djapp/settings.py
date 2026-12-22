@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.1.0
+# Version du fichier : 1.2.0
 # Fonction du fichier : User settings stored as JSON in the data folder, with the data folder lookup, cache location and migration.
 
 from __future__ import annotations
@@ -12,7 +12,7 @@ import shutil
 import sys
 from pathlib import Path
 
-from . import i18n
+from . import flavor, i18n
 from .brand import APP_NAME, HOME_ENV, ORG_FOLDER, PORTABLE_FLAG, SETTINGS_FILE
 from .i18n import tr
 
@@ -72,6 +72,17 @@ DEFAULTS = {
     "key_format": "Open Key",
     "anlz_processes": 0,  # 0 = auto, up to 8
     "player_settings": "",  # CDJ/USB: player switches chosen here, "11:1,23:0" (position:on), empty = leave them
+    # CDJ/USB: what the players show beside the track title in their lists (ARTIST, BPM...)
+    "cdj_column": "ARTIST",
+    # CDJ/USB, DEVSETTING.DAT: Half or Full, Blue or RGB, Classic or Alphanumeric, Center or Left, empty = leave it
+    "cdj_overview": "",
+    "cdj_wave_color": "",
+    "cdj_key_display": "",
+    "cdj_wave_position": "",
+    # CDJ/USB: the categories of the top menu in their order, "ARTIST,ALBUM,KEY", empty = rekordbox's
+    "cdj_categories": "",
+    # CDJ/USB: the sort list of the players in its order, "BPM,KEY,DEFAULT", empty = rekordbox's
+    "cdj_sorts": "",
     "auto_load": True,
     "confirm_exit": False,
     "waveform_color": "RGB",
@@ -79,6 +90,7 @@ DEFAULTS = {
     "volume": 70,
     "log_level": "INFO",
 }
+DEFAULTS.update(flavor.EXTRA_DEFAULTS)
 
 def app_dir() -> Path:
     # frozen build: next to the exe, source run: the project folder

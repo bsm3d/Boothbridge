@@ -1,9 +1,9 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.1.0
-# Fonction du fichier : Command line tool that writes the SHA-256 sums of release files in the format that sha256sum -c reads.
+# Version du fichier : 1.2.0
+# Fonction du fichier : Writes SHA-256 sums of release files in the line format read by sha256sum and most checking tools.
 
-# One line per file, "hash *name", the format sha256sum -c reads. To check a download, use Get-FileHash (Windows) or sha256sum -c (Linux, macOS).
+# One line per file, 'hash *name', the format read by sha256sum -c and most checking tools
 # python tools/checksums.py FILE [FILE ...] [--out SHA256SUMS.txt]
 
 from __future__ import annotations

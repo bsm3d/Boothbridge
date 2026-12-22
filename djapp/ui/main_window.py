@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.1.0
+# Version du fichier : 1.2.0
 # Fonction du fichier : Main window of the program with its menus, playlist tree, export and CDJ key actions, and drag and drop of sources.
 
 from __future__ import annotations
@@ -1787,6 +1787,14 @@ class MainWindow(QMainWindow):
         if run is not None:
             fmt, run_cfg = run[0], run[3]
         left_out_missing = fmt == "CDJ/USB"
+        # attention -> bug = a file gone from a playlist already on the key made the yellow
+        # triangle of a failed export, with two lines of errors. It is no fault of this export:
+        # it is said apart, in plain words, and the box keeps its calm icon
+        gone = list(getattr(rep, "key_lost", []))
+        missing = [m for m in rep.missing if m not in gone]
+        for m in gone:
+            if m not in rep.missing:
+                log.warning("no audio file on the key any more, left out: %s", m)
         for m in rep.missing:
             log.warning(
                 "missing, not exported: %s"
@@ -1821,17 +1829,37 @@ class MainWindow(QMainWindow):
             lines.append(
                 tr("{n} analyses reused from the cache", n=rep.cached - reused)
             )
-        if rep.missing and left_out_missing:
+        if missing and left_out_missing:
             lines.append(
-                tr("{n} missing files skipped (see the log)", n=len(rep.missing))
+                tr("{n} missing files skipped (see the log)", n=len(missing))
             )
-        elif rep.missing:
+        elif missing:
             lines.append(
                 tr(
                     "{n} of these tracks have no audio file where the collection says, "
                     "they are written with the path they had (see the log)",
-                    n=len(rep.missing),
+                    n=len(missing),
                 )
+            )
+        if gone:
+            names = [os.path.splitext(os.path.basename(m))[0] for m in gone]
+            lines.append(
+                trn(
+                    len(gone),
+                    "{n} track of a playlist already on the key has no audio file on the key "
+                    "any more, it is left out:",
+                    "{n} tracks of playlists already on the key have no audio file on the key "
+                    "any more, they are left out:",
+                )
+                + "\n"
+                + "\n".join(names[:shown])
+                + (
+                    "\n" + tr("... and {n} more (see the log)", n=len(names) - shown)
+                    if len(names) > shown
+                    else ""
+                )
+                + "\n"
+                + tr("Export their playlist again to put them back.")
             )
         left_out = getattr(rep, "left_out", [])
         if left_out:

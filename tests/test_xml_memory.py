@@ -1,7 +1,7 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.1.0
-# Fonction du fichier : Checks the memory use of the NML and XML readers on large generated collections, measured with tracemalloc.
+# Version du fichier : 1.2.0
+# Fonction du fichier : Checks memory use while reading and writing large XML collections, compared with the old implementation.
 
 import os
 import tempfile
@@ -266,8 +266,10 @@ class SameModelTests(Files):
     def test_nml_streaming_gives_what_the_whole_tree_gave(self):
         path = self.write("collection.nml", nml_text())
         nodes = nml.load(path)
-        self.assertEqual(dump(nodes), dump(old_nml(path)))
-        self.assertEqual([n.name for n in nodes], ["All", "Sets", "Fast"])
+        # the playlists as the whole tree gave them, then the playlist of every track of the collection
+        self.assertEqual(dump(nodes[:-1]), dump(old_nml(path)))
+        self.assertEqual([n.name for n in nodes], ["All", "Sets", "Fast", "All tracks"])
+        self.assertEqual(len(nodes[-1].tracks), len(nodes[0].tracks))
         self.assertEqual(len(nodes[0].tracks), 12)
         self.assertEqual(nodes[0].tracks[3].title, "T3")
         self.assertEqual(len(nodes[0].tracks[3].cues), 2)
@@ -276,7 +278,7 @@ class SameModelTests(Files):
         first = self.write("first.nml", nml_text(playlists_first=True))
         last = self.write("last.nml", nml_text())
         self.assertEqual(dump(nml.load(first)), dump(nml.load(last)))
-        self.assertEqual(dump(nml.load(first)), dump(old_nml(first)))
+        self.assertEqual(dump(nml.load(first)[:-1]), dump(old_nml(first)))
 
     def test_nml_with_a_music_folder_relocates_like_before(self):
         music = self.root / "Music"
@@ -295,8 +297,9 @@ class SameModelTests(Files):
     def test_rekordbox_streaming_gives_what_the_whole_tree_gave(self):
         path = self.write("rekordbox.xml", rb_text())
         nodes = rbxml.load(path)
-        self.assertEqual(dump(nodes), dump(old_rb(path)))
-        self.assertEqual([n.name for n in nodes], ["ById", "Sets"])
+        # the playlists as the whole tree gave them, then the playlist of every track of the collection
+        self.assertEqual(dump(nodes[:-1]), dump(old_rb(path)))
+        self.assertEqual([n.name for n in nodes], ["ById", "Sets", "All tracks"])
         self.assertEqual(len(nodes[0].tracks), 12)
         self.assertEqual(len(nodes[1].children[0].tracks), 6)
 

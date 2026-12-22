@@ -1,7 +1,7 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.1.0
-# Fonction du fichier : Checks the Mixxx export, which writes a new mixxxdb.sqlite and reads it back with the program's own reader.
+# Version du fichier : 1.2.0
+# Fonction du fichier : Checks the Mixxx export: a new standalone database that reads back with the program's own reader, with tracks and cues.
 
 import os
 import sqlite3
@@ -66,7 +66,7 @@ def test_round_trip_tracks_playlists_cues(tmp_path):
     out = tmp_path / "out"
     rep = mixxx.export(nodes, str(out))
     assert rep.path == db(out) and rep.tracks == 2
-    got = reader.load(db(out))
+    got = [n for n in reader.load(db(out)) if n.name != "All tracks"]  # the reader adds the tracks that are in no list
     assert [n.name for n in got] == ["Sets / Warm", "Sets / Peak", "Top"]
     assert [[t.title for t in n.tracks] for n in got] == [
         ["a", "b"],
@@ -162,7 +162,7 @@ def test_same_named_playlists_do_not_collide(tmp_path):
     nodes = [pl("Mix", a), pl("mix", b), Node("folder", "F", children=[pl("Mix", a)])]
     out = tmp_path / "out"
     mixxx.export(nodes, str(out))
-    got = reader.load(db(out))
+    got = [n for n in reader.load(db(out)) if n.name != "All tracks"]  # the reader adds the tracks that are in no list
     assert len({n.name.casefold() for n in got}) == 3
     assert [n.tracks[0].title for n in got] == ["a", "b", "a"]
 
@@ -175,7 +175,7 @@ def test_empty_playlists_and_tracks_without_path_are_skipped(tmp_path):
     ]
     out = tmp_path / "out"
     mixxx.export(nodes, str(out))
-    got = reader.load(db(out))
+    got = [n for n in reader.load(db(out)) if n.name != "All tracks"]  # the reader adds the tracks that are in no list
     assert [n.name for n in got] == ["real"]
     assert [t.title for t in got[0].tracks] == ["a"]
 

@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.1.0
+# Version du fichier : 1.2.0
 # Fonction du fichier : Checks drive listing: only Windows drives are offered, with the system command output mocked.
 
 import json
@@ -179,6 +179,29 @@ if __name__ == "__main__":
 # ------------------------------------------------------------
 # the tools run with administrator rights are started by full path, so a copy of diskpart.exe or
 # powershell.exe next to the program, which CreateProcess would find first, is never run
+class PartitionStyleTests(unittest.TestCase):
+    def test_every_system_gets_the_same_names(self):
+        for given, expected in (
+            ("GPT", "GPT"), ("gpt", "GPT"), ("GUID_partition_scheme", "GPT"),
+            ("MBR", "MBR"), ("dos", "MBR"), ("DOS", "MBR"), ("FDisk_partition_scheme", "MBR"),
+            ("Apple_partition_scheme", "APM"), ("RAW", "RAW"), ("raw", "RAW"),
+            ("", ""), (None, ""), ("bsd", "bsd"), ("Apple_HFS", "Apple_HFS"),
+        ):
+            with self.subTest(given=given):
+                self.assertEqual(drives.partition_style(given), expected)
+
+    def test_a_linux_key_with_a_dos_table_is_said_to_be_mbr(self):
+        devices = {"blockdevices": [
+            {"type": "disk", "path": "/dev/sdb", "tran": "usb", "rm": False, "size": 64000000000,
+             "vendor": "Acme", "model": "Key", "serial": "X-9", "pttype": "dos", "log-sec": 512,
+             "children": [{"mountpoint": "/media/dj", "fstype": "vfat", "label": "MUSIC", "size": 64000000000}]},
+        ]}
+        completed = subprocess.CompletedProcess([], 0, json.dumps(devices), "")
+        with patch.object(drives, "run", return_value=completed):
+            found = drives.list_linux()
+        self.assertEqual([d.style for d in found], ["MBR"])
+
+
 class ToolPathTests(unittest.TestCase):
     def test_windows_tools_get_their_system_path(self):
         with patch.object(drives.sys, "platform", "win32"), patch.dict(os.environ, {"SystemRoot": r"C:\Windows"}):

@@ -1,11 +1,12 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.1.0
-# Fonction du fichier : Reader for the Traktor collection.nml file, with defused XML parsing and cleaning of broken text.
+# Version du fichier : 1.2.0
+# Fonction du fichier : Reader for the Traktor collection.nml file, with a size limit and tolerant XML text cleaning.
 
 from __future__ import annotations
 
 import codecs
+import json
 import logging
 import os
 import re
@@ -13,7 +14,7 @@ import re
 import defusedxml.ElementTree as ET
 
 from .. import keys
-from ..model import CUE, GRID, LOOP, Cue, Node, Track
+from ..model import CUE, GRID, LOOP, Cue, Node, Track, playlists
 from ..mp3time import to_audio
 from . import (
     MAX_CUES,
@@ -111,6 +112,30 @@ def nml_date(s: str) -> str:
         return ""
     return f"{y:04d}-{m:02d}-{d:02d}"
 
+# Attributes the program does not use but must give back: the cover art id links to the artwork in Coverart (without it a track has no picture).
+# The flags tell Traktor the track is analysed. VOLUMEID and LOCK_MODIFICATION_TIME are left out on purpose: they belong to the drive and the moment they were written.
+EXTRA = {
+    "INFO": ("COVERARTID", "FLAGS", "KEY_LYRICS"),
+    "ALBUM": ("OF_TRACKS",),
+    "LOUDNESS": ("PEAK_DB", "PERCEIVED_DB"),
+}
+
+# the attributes of EXTRA that an entry holds, as the JSON the Track keeps
+def read_extra(e: ET.Element) -> str:
+    found = {}
+    for tag, names in EXTRA.items():
+        child = e.find(tag)
+        if child is None:
+            continue
+        for name in names:
+            value = child.get(name)
+            if value:
+                found[f"{tag}@{name}"] = value
+    return json.dumps(found, sort_keys=True, separators=(",", ":")) if found else ""
+
+# the playlist of every track of the collection
+ALL_TRACKS = "All tracks"
+
 # the PRIMARYKEY form Traktor uses to reference a track from a playlist
 def location_key(loc: ET.Element) -> str:
     return loc.get("VOLUME", "") + loc.get("DIR", "") + loc.get("FILE", "")
@@ -125,10 +150,13 @@ def location_path(loc: ET.Element) -> str:
     ext = f"/Volumes/{vol}{rel}"
     return ext if os.path.exists(ext) else rel
 
+# entries
+
 # ------------------------------------------------------------
 def read_entry(e: ET.Element) -> Track:
     t = Track(title=e.get("TITLE", ""), artist=e.get("ARTIST", ""))
     t.audio_id = e.get("AUDIO_ID", "")
+    t.nml_extra = read_extra(e)
     t.locked = e.get("LOCK") == "1"
     t.modified = nml_date(e.get("MODIFIED_DATE", ""))
 
@@ -231,8 +259,8 @@ def read_nodes(parent: ET.Element, by_key: dict[str, Track], keyed: dict) -> lis
     return out
 
 # ------------------------------------------------------------
-# One pass over the file. A collection entry becomes a Track as soon as it is read; a playlist entry becomes a reference to its Track.
-# Only folders and playlists are kept (keyed: what each playlist lists). Traktor writes the collection first; a playlist read before it keeps keys, resolved at the end.
+# One pass over the file: a collection entry becomes a Track as it is read, a playlist entry a reference to it (keyed holds what each playlist lists).
+# A playlist read before the collection keeps the keys instead, resolved at the end.
 def read_stream(path: str, found: dict, cb, music_root: str, clean) -> list[Node]:
     by_key: dict[str, Track] = {}
     keyed: dict = {}
@@ -292,10 +320,14 @@ def read_stream(path: str, found: dict, cb, music_root: str, clean) -> list[Node
         log.info("%d tracks relocated from %s", moved, music_root)
 
     top = root.find("PLAYLISTS")
-    if top is None:
-        return []
-    rootnode = top.find("NODE")
-    nodes = read_nodes(rootnode if rootnode is not None else top, by_key, keyed)
+    nodes = []
+    if top is not None:
+        rootnode = top.find("NODE")
+        nodes = read_nodes(rootnode if rootnode is not None else top, by_key, keyed)
+    # a collection holds tracks that are in no playlist: they come in a playlist of their own, as the other sources
+    # give them, else a collection read and written again lost them
+    if by_key and not any(p.name.casefold() == ALL_TRACKS.casefold() for p in playlists(nodes)):
+        nodes.append(Node("playlist", ALL_TRACKS, tracks=list(by_key.values())))
     cb(100, f"{len(by_key)} tracks")
     return nodes
 

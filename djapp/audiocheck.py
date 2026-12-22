@@ -1,7 +1,7 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.1.0
-# Fonction du fichier : Read-only integrity check of audio files: header checks, full stream decode and an optional ClamAV scan.
+# Version du fichier : 1.2.0
+# Fonction du fichier : Checks audio files for header and stream integrity in isolated processes, with an optional ClamAV scan.
 
 # read-only header and full-stream checks; decoder acceptance is not a checksum
 
@@ -111,8 +111,9 @@ def _child_check(connection, path, full):
         connection.close()
 
 
+# attention -> bug = a Job passes progress to its function: the Verify button of the ID Tag editor failed with a TypeError every time
 def isolated_check(
-    path: str, full: bool, cancel=None, timeout=120, memory_mb=1024
+    path: str, full: bool, cancel=None, timeout=120, memory_mb=1024, progress=None
 ) -> Result:
     _cancel(cancel)
     context = multiprocessing.get_context("spawn")

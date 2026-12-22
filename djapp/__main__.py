@@ -1,7 +1,7 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.1.0
-# Fonction du fichier : Entry point for python -m djapp that checks program integrity and then starts the application.
+# Version du fichier : 1.2.0
+# Fonction du fichier : Entry point for python -m djapp that checks the processor and the compiled files, then starts the application.
 
 import sys
 from multiprocessing import freeze_support
@@ -14,15 +14,14 @@ if __name__ == "__main__":
     # box (WinError 5), leave quietly
     except OSError:
         sys.exit(1)
-    from djapp import integrity
+    from djapp import floor, integrity
 
+    command = any(a.startswith("--") for a in sys.argv[1:])
+    if not floor.ready():
+        sys.exit(floor.tell(quiet=command))
     problems = integrity.check()
     if problems:
-        sys.exit(
-            integrity.stop(
-                problems, quiet="--export" in sys.argv or "--verify" in sys.argv
-            )
-        )
+        sys.exit(integrity.stop(problems, quiet=command))
     from djapp.app import main
 
     sys.exit(main())

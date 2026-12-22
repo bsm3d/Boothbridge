@@ -1,10 +1,10 @@
 // Boothbridge
 // © Benoit Saint-Moulin - 2026
-// Version du fichier : 1.1.0
-// Fonction du fichier : Native C++ core that builds the export.pdb page layout and waveform bands behind a plain C interface.
+// Version du fichier : 1.2.0
+// Fonction du fichier : Native C++ core that lays out export.pdb pages and computes waveform bands, exposed as a C interface for ctypes.
 
-// Same results as the Python reference (devicesql.py build, pdbwrite.py rows, anlz.py, analysis.py), which stays the fallback when this library is absent.
-// The tests compare the two byte for byte. Plain C interface for ctypes: no exception crosses it, the caller owns every buffer.
+// The only version of what it does: djapp/native.py loads it and the program does not run without it. Compiled for AVX, the floor of the program.
+// The tests compare its outputs with recorded ones, byte for byte. Plain C interface for ctypes: no exception crosses it, the caller owns every buffer.
 
 #include <algorithm>
 #include <cmath>
@@ -97,13 +97,18 @@ void data_page(uint8_t* buf, uint32_t idx, uint32_t kind, uint32_t nxt, uint32_t
         offs[i] = pos;
         pos += rows[i].len;
     }
+    // 0x20, 0x22 and each group's second mask: the rows the last write touched. rekordbox walks the groups from 0x22 / 16 until
+    // it has cleared 0x20 bits, so the record must stay on the page. Every row up to 255, past that only the last one, as rekordbox
+    // writes them (rbxport #349): rekordbox 6.8.6 crashed on a key that named them all
+    bool last_only = n > 255;
     for (uint32_t g = 0; g < n; g += 16) {
         uint32_t base = PAGE - (g / 16) * 36;
         uint32_t cnt = n - g < 16 ? n - g : 16;
         uint32_t mask = (1u << cnt) - 1;
-        // present rows, then rows touched by the last write, same thing for a fresh file
+        uint32_t touched = mask;
+        if (last_only) touched = g + cnt == n ? 1u << (cnt - 1) : 0;
         put16(buf, base - 4, mask);
-        put16(buf, base - 2, mask);
+        put16(buf, base - 2, touched);
         for (uint32_t k = 0; k < cnt; k++) put16(buf, base - 6 - 2 * k, offs[g + k]);
     }
     uint32_t packed = n | (n << 13);
@@ -119,8 +124,8 @@ void data_page(uint8_t* buf, uint32_t idx, uint32_t kind, uint32_t nxt, uint32_t
     buf[0x1b] = indexed(int(kind)) ? 0x34 : 0x24;
     put16(buf, 0x1c, HEAP - pos - index_size(n));
     put16(buf, 0x1e, pos);
-    put16(buf, 0x20, n);
-    put16(buf, 0x22, 0);
+    put16(buf, 0x20, last_only ? 1 : n);
+    put16(buf, 0x22, last_only ? n - 1 : 0);
     put16(buf, 0x24, 0);
     put16(buf, 0x26, 0);
 }
@@ -262,8 +267,8 @@ int64_t build_file(const std::vector<Source>& src, uint8_t* out, int64_t cap) {
 
 }  // namespace
 
-// Per table t (0..19): rows[t], lens[t] and counts[t] are the row blobs back to back, their lengths and their count.
-// stat[t] is a finished 4096 byte data page or null, shifted[t] is non zero for the tables with the 0x20 stride.
+// Per table t (0..19): rows[t], lens[t] and counts[t] are the row blobs back to back and their lengths.
+// stat[t] is a finished 4096 byte data page or null, shifted[t] is non zero for tables with the 0x20 stride.
 // Writes the file to out when cap is big enough. Returns its size, 0 when a row does not fit in a page.
 BB_API int64_t bb_pdb_build(const uint8_t* const* rows, const uint32_t* const* lens,
                             const uint32_t* counts, const uint8_t* const* stat,
@@ -282,6 +287,24 @@ BB_API int64_t bb_pdb_build(const uint8_t* const* rows, const uint32_t* const* l
     return build_file(src, out, cap);
 }
 
+// One data page of table `kind` from n finished rows, written as build_file writes them: rows holds the rows back to back, lens
+// their lengths. The page number, the next page and the sequence are the caller's. Returns the page size, 0 when the rows do not fit one page.
+BB_API int64_t bb_page(uint32_t idx, uint32_t kind, uint32_t nxt, uint32_t seq, const uint8_t* rows,
+                       const uint32_t* lens, uint32_t n, uint8_t shifted, uint8_t* out) {
+    if (!out || kind >= uint32_t(N_TABLES) || n > HEAP || (n && (!rows || !lens))) return 0;
+    std::vector<Row> list;
+    uint64_t used = 0;
+    const uint8_t* p = rows;
+    for (uint32_t i = 0; i < n; i++) {
+        list.push_back({p, lens[i]});
+        p += lens[i];
+        used += lens[i];
+    }
+    if (used + index_size(n) > HEAP) return 0;
+    data_page(out, idx, kind, nxt, seq, list.data(), n, shifted != 0);
+    return PAGE;
+}
+
 #include "rows.inc"
 #include "anlz.inc"
 #include "anlz_build.inc"
@@ -291,7 +314,7 @@ BB_API int64_t bb_pdb_build(const uint8_t* const* rows, const uint32_t* const* l
 // ============================================================
 
 // Mono and 1/FOLD rate in one pass: the sum of w consecutive samples, in the same order
-// and float precision as the numpy version, then times 1/w. Returns the sample count.
+// and in float precision, then times 1/w. Returns the sample count.
 BB_API int64_t bb_fold(const float* y, int64_t len, int32_t w, float* out) {
     if (w <= 0) return 0;
     int64_t n = len / w;
@@ -321,9 +344,9 @@ struct Biquad {
 
 }  // namespace
 
-// Peak |value| of the low, mid and high band per column, normalised on the loudest of the three. y is the mono signal, lo and hi one section each (b0 b1 b2 a0 a1 a2).
-// Column c covers samples from c*len/cols to (c+1)*len/cols, an even pace: len // cols dropped the tail, and a 44.1 kHz waveform ran 0.68 percent slow.
-// Returns 0 when the arguments cannot work.
+// Peak |value| of the low, mid and high band per column, normalised on the loudest of the three.
+// y: mono signal; lo / hi: one section each (b0 b1 b2 a0 a1 a2). Column c covers samples [c*len/cols, (c+1)*len/cols), an even pace over the signal.
+// Dropping the tail (len // cols per column) made a 44.1 kHz waveform 0.68 percent slow. Returns 0 when the arguments cannot work.
 BB_API int32_t bb_bands(const float* y, int64_t len, const double* lo, const double* hi,
                         int64_t cols, float* out_lo, float* out_mid, float* out_high) {
     // c * len stays far inside 64 bits: len is a count of samples in memory, cols under 2^31
@@ -418,4 +441,9 @@ BB_API int32_t bb_phase_hist(const double* flux, int64_t n, int32_t bits, int32_
     return 1;
 }
 
-BB_API int32_t bb_version() { return 4; }
+// functions a tree can add to the core in a file of its own
+#if __has_include("extra.inc")
+#include "extra.inc"
+#endif
+
+BB_API int32_t bb_version() { return 6; }

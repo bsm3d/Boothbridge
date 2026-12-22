@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.1.0
+# Version du fichier : 1.2.0
 # Fonction du fichier : Compares the ANLZ analysis files Boothbridge writes with those rekordbox wrote for the same tracks, when an export is present.
 
 """The comparisons with a real export need the Test_B export of rekordbox 6 with its audio, which
@@ -17,6 +17,8 @@ import pytest
 from djapp.export.cdj import anlz
 from djapp.analysis import Audio
 from djapp.model import Cue, LOOP, Track
+
+from tests import anlz_parts as parts
 
 ROOT = Path(os.environ.get("BB_ORACLE", "no-reference-export"))
 
@@ -95,7 +97,7 @@ def test_cues_roundtrip():
     t = Track(bpm=120, duration=60, cues=[Cue("A", start=1000, hotcue=0),
                                           Cue("drop", LOOP, 5000, 2000, hotcue=3),
                                           Cue("", start=250)])
-    lists = [s for n, s in sections(anlz.pmai(anlz.cue_lists(t, False)))]
+    lists = [s for n, s in sections(parts.pmai(parts.cue_lists(t, False)))]
     hot, mem = lists
     assert struct.unpack_from(">IHH", hot, 12) == (1, 0, 2)
     assert struct.unpack_from(">I", hot, 24 + 12)[0] == 1          # slot A
@@ -109,7 +111,7 @@ def test_hot_cue_colours():
                                           Cue("loop", LOOP, 5000, 2000, hotcue=1),
                                           Cue("sg", start=2000, hotcue=2, color="#FE0101"),
                                           Cue("", start=250)])
-    hot, mem = [s for n, s in sections(anlz.pmai(anlz.cue_lists(t, True)))]
+    hot, mem = [s for n, s in sections(parts.pmai(parts.cue_lists(t, True)))]
     rows = []
     off = 20
     for _ in range(3):
@@ -131,7 +133,7 @@ def test_hot_cue_slots_past_h_are_not_written():
     t = Track(bpm=120, duration=60, cues=[Cue("I", start=500, hotcue=8), Cue("far", start=600, hotcue=2**32),
                                           Cue("A", start=1000, hotcue=0), Cue("", start=250)])
     for ext in (False, True):
-        hot, mem = [s for n, s in sections(anlz.pmai(anlz.cue_lists(t, ext)))]
+        hot, mem = [s for n, s in sections(parts.pmai(parts.cue_lists(t, ext)))]
         count_at = 16 if ext else 18
         assert struct.unpack_from(">H", hot, count_at)[0] == 1
         assert struct.unpack_from(">I", hot, (20 if ext else 24) + 12)[0] == 1   # slot A only

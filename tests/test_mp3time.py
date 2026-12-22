@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.1.0
+# Version du fichier : 1.2.0
 # Fonction du fichier : Tests for the MP3 start correction between Traktor, rekordbox, Mixxx and the decoded audio.
 
 import os
@@ -186,7 +186,7 @@ def test_the_key_waveform_is_drawn_after_the_lead(tmp_path, lead):
 
 def test_the_analysis_of_a_key_asks_for_the_lead(tmp_path, monkeypatch):
     asked = []
-    monkeypatch.setattr("djapp.analysis.Audio", lambda path, lead=0.0: asked.append(lead))
+    monkeypatch.setattr("djapp.analysis.Audio", lambda path, lead=0.0, **_: asked.append(lead))
     monkeypatch.setattr(usb.anlz, "build", lambda *_: (b"", b""))
     usb.anlz_job(Track(path=mp3(tmp_path)), "/a.mp3")
     usb.anlz_job(Track(path=mp3(tmp_path, "b.mp3", tag=b"")), "/b.mp3")

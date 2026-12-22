@@ -1,7 +1,7 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.1.0
-# Fonction du fichier : Tempo and first-beat detection from the onset curve, for tracks that have no beat grid.
+# Version du fichier : 1.2.0
+# Fonction du fichier : Detects tempo and first beat of tracks without a beat grid, by autocorrelation of the onset curve.
 
 #
 # Autocorrelation finds a period in the onset curve; nearby candidates refine the
@@ -39,9 +39,9 @@ REFINE_SPAN = 0.03  # candidate tempos around the autocorrelation peak, relative
 # BPM: an integer tempo wins when it explains the onsets almost as well
 INTEGER_TOLERANCE = 0.05
 
-# The fold concentration alone never passed 0.3 on real music, so a correct tempo was refused.
-# A real grid is a pulse that stands out from the neighbouring tempos (prominence) and gives the same tempo in every part of the track (live bands drift 1 to 5 %).
-# Thresholds from 132 tracks with a known tempo, 7 live recordings and 5 long pieces with none: tempo spread between parts, full score up to OK, none from END.
+# Reliability: fold concentration alone never passed 0.3 on real music, so a correct tempo was refused. A real grid stands out from neighbouring tempos (prominence).
+# Every part of the track must give the same tempo (live bands drift 1 to 5 %). Thresholds from 132 tracks with a known tempo, 7 live recordings, 5 long pieces.
+# Tempo spread between parts: full score up to OK, none from END.
 STEADY_OK, STEADY_END = 0.004, 0.012
 RELIABLE_AT = 0.3
 # from here a fast result can also be read at half the tempo, and the user may prefer it
@@ -81,9 +81,9 @@ def onset_curve(y, rate: int):
 def half_tempo(bpm: float) -> float | None:
     return round(bpm / 2, 4) if bpm >= HALF_OFFER_BPM else None
 
-# Score of each candidate tempo: a weighted sum of its onset fold, distance from 120 BPM, pulse regularity, support from other candidates, autocorrelation.
-# Weights fitted on 3102 tagged tracks. Held out by source: 94 % right, against 92 % for the old prior.
-# The gain is on played music, where the autocorrelation peak of the beat is often not the strongest.
+# Each candidate tempo gets a weighted sum: fold concentration and prominence, distance from 120 BPM, regularity of odd and even pulses.
+# Also support from the other candidates (double, half, 3:2 or 4:3 away) and the autocorrelation at it and its multiples. Weights fitted on 3102 tagged tracks.
+# Held out by source: 94 % right against 92 % for concentration times a 120 BPM prior, which this replaces.
 RANK_LAGS = (0.5, 2 / 3, 0.75, 1.5, 4 / 3, 2.0, 3.0, 4.0)
 RANK_WEIGHTS = {
     "octaves": -0.13228,
@@ -240,8 +240,6 @@ def refine_period(flux, period: float):
 # same search, plus how far the best tempo stands out: its fold concentration over the median
 # of the neighbouring tempos. Near 1 when no tempo is better than another
 def refine_scan(flux, period: float):
-    positions = np.arange(len(flux), dtype=np.int64)
-    indices = np.empty(len(flux), dtype=np.int64)
     # the phase of each frame in whole bins, by integer multiply and shift: much faster than a float
     # remainder. The shift is kept low enough for the product to stay inside 63 bits. The step is
     # rounded up so a frame that sits exactly on a bin edge stays in the upper bin, as in floats
@@ -250,17 +248,9 @@ def refine_scan(flux, period: float):
     def step_of(candidate):
         return math.ceil((1 << bits) * PHASE_BINS / candidate)
 
-    def score(candidate):
-        np.multiply(positions, step_of(candidate), out=indices)
-        np.right_shift(indices, bits, out=indices)
-        np.remainder(indices, PHASE_BINS, out=indices)
-        return concentration(np.bincount(indices, weights=flux, minlength=PHASE_BINS))
-
-    # the native core makes the histograms of all the candidates in one call, the same sums to the last bit
+    # the native core makes the histograms of all the candidates in one call
     def scores_of(candidates):
         hists = native.phase_hist(flux, bits, PHASE_BINS, [step_of(c) for c in candidates])
-        if hists is None:
-            return [score(c) for c in candidates]
         return [concentration(h) for h in hists]
 
     candidates = period / (1 + np.linspace(-REFINE_SPAN, REFINE_SPAN, 121))
@@ -436,7 +426,8 @@ def analyze(path: str, progress=lambda *_: None, cancel=None) -> BeatResult:
 
     check()
     progress(5, "Decoding the audio...")
-    y, rate, _frames = decode(path)
+    # Cancel stops the decode of a long file at its next block, not after it
+    y, rate, _frames = decode(path, cancel.is_set if cancel is not None else None)
     if y is None or rate <= 0:
         raise ValueError("The audio file cannot be decoded")
     check()

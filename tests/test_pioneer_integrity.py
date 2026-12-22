@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.1.0
+# Version du fichier : 1.2.0
 # Fonction du fichier : Checks the integrity of Pioneer export files against the audio they point to, with a mocked audio source.
 
 import struct
@@ -13,6 +13,8 @@ import numpy as np
 from djapp.analysis import Bands
 from djapp.export.cdj import anlz, devicesql, pdbwrite, usb, validate
 from djapp.model import Cue, Node, Track
+
+from tests import anlz_parts as parts
 
 
 # ----------------------------------------------------
@@ -38,7 +40,7 @@ class PioneerIntegrityTests(unittest.TestCase):
         self.path = "/Contents/song.wav"
 
     def test_generated_dat_ext_validate_and_path_matches(self):
-        dat, ext = anlz.build_py(self.track, self.path, Audio())
+        dat, ext = anlz.build(self.track, self.path, Audio())
         validate.anlz(dat, self.path)
         validate.anlz(ext, self.path)
         with self.assertRaisesRegex(ValueError, "path"):
@@ -48,19 +50,19 @@ class PioneerIntegrityTests(unittest.TestCase):
         self.assertFalse(usb.whole(bytes(broken)))
 
     def test_waveform_and_cue_counts_cannot_silently_disagree(self):
-        for raw, kind, field in [(anlz.pwav(Audio().at(400)), b"PWAV", 12),
-                                 (anlz.cue_lists(self.track, False)[0], b"PCOB", 18)]:
+        for raw, kind, field in [(parts.section(self.track, b"PWAV", Audio()), b"PWAV", 12),
+                                 (parts.cue_lists(self.track, False)[0], b"PCOB", 18)]:
             broken = bytearray(raw)
             if kind == b"PWAV":
                 struct.pack_into(">I", broken, field, 399)
             else:
                 struct.pack_into(">H", broken, field, 0)
-            data = anlz.pmai([anlz.ppth(self.path), bytes(broken)])
+            data = parts.pmai([parts.ppth(self.path), bytes(broken)])
             with self.assertRaises(ValueError):
                 validate.anlz(data)
 
     def test_pdb_valid_pages_and_corrupt_chain_row_offsets(self):
-        data = devicesql.build_py({0: [b"row data"]}, {}, set())
+        data = devicesql.build({0: [b"row data"]}, {}, set())
         validate.pdb(data)
         broken = bytearray(data)
         struct.pack_into("<I", broken, devicesql.PAGE + 12, 1)
@@ -82,7 +84,7 @@ class PioneerIntegrityTests(unittest.TestCase):
     def test_readback_failure_keeps_existing_file_and_removes_staging(self):
         path = self.root / "export.pdb"
         path.write_bytes(b"previous")
-        data = devicesql.build_py({}, {}, set())
+        data = devicesql.build({}, {}, set())
         with patch.object(validate, "sha256_drive", return_value="bad"), \
              self.assertRaisesRegex(OSError, "read-back"):
             validate.write_verified(str(path), data, validate.pdb)
@@ -91,7 +93,7 @@ class PioneerIntegrityTests(unittest.TestCase):
 
     def test_anlz_pair_invalid_before_either_destination_changes(self):
         item = pdbwrite.Item(self.track, 1, self.path, "/analysis/ANLZ0000.DAT", 0)
-        dat, ext = anlz.build_py(self.track, self.path, Audio())
+        dat, ext = anlz.build(self.track, self.path, Audio())
         with self.assertRaises(ValueError):
             usb.put_anlz(str(self.root), item, dat, ext[:-1])
         self.assertFalse((self.root / "analysis").exists())
@@ -99,13 +101,13 @@ class PioneerIntegrityTests(unittest.TestCase):
         self.assertEqual((self.root / "analysis" / "ANLZ0000.DAT").read_bytes(), dat)
 
     def test_cache_invalid_sections_or_wrong_track_are_recomputed(self):
-        dat, ext = anlz.build_py(self.track, self.path, Audio())
+        dat, ext = anlz.build(self.track, self.path, Audio())
         (self.root / "key.DAT").write_bytes(dat)
         (self.root / "key.EXT").write_bytes(ext)
         self.assertEqual(usb.cached(self.root, "key", self.path), (dat, ext))
         with self.assertLogs(usb.log, level="WARNING"):
             self.assertIsNone(usb.cached(self.root, "key", "/other.wav"))
-        (self.root / "key.EXT").write_bytes(anlz.pmai([anlz.ppth(self.path)]))
+        (self.root / "key.EXT").write_bytes(parts.pmai([parts.ppth(self.path)]))
         with self.assertLogs(usb.log, level="WARNING"):
             self.assertIsNone(usb.cached(self.root, "key", self.path))
 

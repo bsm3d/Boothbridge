@@ -1,7 +1,7 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.1.0
-# Fonction du fichier : rekordbox XML (DJ_PLAYLISTS) reader, with its tracks, cues, playlists and colour mapping.
+# Version du fichier : 1.2.0
+# Fonction du fichier : Reader for rekordbox XML (DJ_PLAYLISTS) collections: tracks, cues, colours and the playlist tree.
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ from urllib.parse import unquote, urlparse
 import defusedxml.ElementTree as ET
 
 from .. import keys
-from ..model import CUE, FADE_IN, FADE_OUT, LOAD, LOOP, Cue, Node, Track, unique_tracks
+from ..model import CUE, FADE_IN, FADE_OUT, LOAD, LOOP, Cue, Node, Track, playlists, unique_tracks
 from ..mp3time import to_audio
 from . import (
     MAX_CUES,
@@ -148,8 +148,8 @@ def read_nodes(
     return out
 
 # --------------------------------------------------------------
-# One pass over the file. A collection track becomes a Track as soon as it is read; a playlist track becomes a reference to it.
-# Only folders and playlists are kept (keyed: what each playlist lists). A playlist read before the collection keeps keys, resolved at the end.
+# One pass over the file: a collection track becomes a Track as it is read, a playlist track a reference to it (keyed holds what each playlist lists).
+# A playlist read before the collection keeps the keys instead, resolved at the end.
 def load(
     path: str, music_root: str = "", progress: Progress | None = None
 ) -> list[Node]:
@@ -206,6 +206,10 @@ def load(
 
     top = root.find("PLAYLISTS/NODE")
     nodes = read_nodes(top, by_id, by_loc, keyed) if top is not None else []
+    # attention -> bug = the tracks of the collection that are in no playlist were lost when it was read again; the
+    # other sources give them a playlist of their own
+    if by_id and not any(p.name.casefold() == "all tracks" for p in playlists(nodes)):
+        nodes.append(Node("playlist", "All tracks", tracks=list(by_id.values())))
     for t in unique_tracks(nodes):
         to_audio(t)
     cb(100, f"{len(by_id)} tracks")

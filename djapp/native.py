@@ -1,17 +1,16 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.1.0
-# Fonction du fichier : Loader of the optional native core (fastcore), returning None so callers fall back to the Python versions.
+# Version du fichier : 1.2.0
+# Fonction du fichier : Loader for the native fastcore library, which writes export.pdb and the ANLZ files and computes the waveform bands and tempo histograms.
 
-# The page layout of export.pdb and the waveform bands exist twice: Python (devicesql.py, analysis.py) is the reference, C++ (core/fastcore.cpp) is what a release uses.
-# Every function returns None when the library is absent or BB_PURE_PYTHON is set, and the caller falls back to the Python version.
+# The program does not run without the library: there is no second version of what it does. From the sources it is built with
+# python compile_core.py --native. Its outputs are checked against recorded ones (tests/core_prints.json).
 
 from __future__ import annotations
 
 import ctypes
 import logging
 import math
-import os
 import sys
 from pathlib import Path
 
@@ -24,7 +23,9 @@ NAME = (
     if sys.platform == "darwin"
     else "libfastcore.so"
 )
-VERSION = 4
+# 3: date added in track string 15, preview floors, pages of more than 255 rows, play history. 6: the pages and string rows of reference.py.
+# A library of an older version writes the old bytes, it is refused
+VERSION = 6
 MAX_OUTPUT = 1 << 30
 N_TABLES = 20
 PAGE = 4096
@@ -40,6 +41,8 @@ NAMES = {
     "bb_fold": "q4",
     "bb_bands": "q5",
     "bb_phase_hist": "q6",
+    "bb_page": "q7",
+    "bb_string_row": "q8",
 }
 
 # ------------------------------------------------------------
@@ -99,12 +102,15 @@ class TbCue(ctypes.Structure):
         ("rgb", u32),
     ]
 
+class CoreError(RuntimeError):
+    pass
+
+BUILD_IT = "From the sources, build it with: python compile_core.py --native"
+
 def load():
-    if os.environ.get("BB_PURE_PYTHON"):
-        return None
     path = Path(__file__).resolve().with_name(NAME)
     if not path.is_file():
-        return None
+        raise CoreError(f"{NAME} is missing from {path.parent}. {BUILD_IT}")
     try:
         # Restrict dependency lookup to the DLL's directory and Windows system DLLs.
         lib = Named(
@@ -128,12 +134,20 @@ def load():
             ctypes.c_void_p,
             ctypes.c_int64,
         ]
+        lib.bb_page.restype = ctypes.c_int64
+        lib.bb_page.argtypes = [u32, u32, u32, u32, ctypes.c_char_p, u32p, u32, ctypes.c_uint8, ctypes.c_void_p]
+        lib.bb_string_row.restype = ctypes.c_int64
+        lib.bb_string_row.argtypes = [ctypes.c_char_p, u32, ctypes.c_char_p, u32, ctypes.c_void_p, ctypes.c_int64]
         lib.bb_pdb_write.restype = ctypes.c_int64
         lib.bb_pdb_write.argtypes = [
             ctypes.POINTER(TbTrack),
             u32,
             ctypes.c_void_p,
             ctypes.c_char_p,
+            u32,
+            ctypes.POINTER(TbNode),
+            u32,
+            ctypes.POINTER(TbEntry),
             u32,
             ctypes.POINTER(TbNode),
             u32,
@@ -198,13 +212,9 @@ def load():
         return lib
     # AttributeError: a build with other export names
     except (OSError, AttributeError) as e:
-        log.warning("native core not loaded, Python used: %s", e)
-        return None
+        raise CoreError(f"{path} cannot be used: {e}. {BUILD_IT}") from e
 
 LIB = load()
-
-def available() -> bool:
-    return LIB is not None
 
 def _output_size(size: int) -> int:
     if not 0 < size <= MAX_OUTPUT:
@@ -220,12 +230,10 @@ def _samples(y):
     return array
 
 # ------------------------------------------------------------
-# the export.pdb file, same as devicesql.build
+# the export.pdb file from finished rows, see devicesql.build
 def pdb_build(
     tables: dict[int, list[bytes]], static: dict[int, bytes], shifted: set[int]
-) -> bytes | None:
-    if LIB is None:
-        return None
+) -> bytes:
     for page in static.values():
         if len(page) != PAGE:
             raise ValueError("a static page is not 4096 bytes")
@@ -260,10 +268,28 @@ def pdb_build(
     return out.raw
 
 # ------------------------------------------------------------
-# mean of w consecutive samples, float32 in, float32 out. None without the library
+# a data page of table `kind` from finished rows: its number, the next page and the sequence are given, `shifted` is the 0x20 stride of the rows
+def page(number: int, kind: int, following: int, sequence: int, rows: list[bytes], shifted: bool) -> bytes:
+    lens = (u32 * max(1, len(rows)))(*[len(r) for r in rows])
+    out = ctypes.create_string_buffer(PAGE)
+    if LIB.bb_page(number, kind, following, sequence, b"".join(rows), lens, len(rows), 1 if shifted else 0, out) != PAGE:
+        raise ValueError("the rows do not fit in one page")
+    return out.raw
+
+# a row made of a fixed part and one string, as the rows of export.pdb are
+def string_row(fixed: bytes, text: str) -> bytes:
+    raw = text.encode("utf-8")
+    size = LIB.bb_string_row(fixed, len(fixed), raw, len(raw), None, 0)
+    if size < 0:
+        raise ValueError("the string cannot be written in a row")
+    out = ctypes.create_string_buffer(_output_size(size))
+    if LIB.bb_string_row(fixed, len(fixed), raw, len(raw), out, size) != size:
+        raise RuntimeError("native string row changed its size")
+    return out.raw
+
+# ------------------------------------------------------------
+# mean of w consecutive samples, float32 in, float32 out
 def fold(y, w: int):
-    if LIB is None:
-        return None
     import numpy as np
 
     if not isinstance(w, int) or isinstance(w, bool) or not 0 < w <= 0x7FFFFFFF:
@@ -276,11 +302,9 @@ def fold(y, w: int):
     return out[:n]
 
 # ------------------------------------------------------------
-# three float32 arrays of cols peaks, normalised, or None without the library.
+# three float32 arrays of cols peaks, normalised.
 # Zeros when the signal has fewer samples than columns
 def bands(y, lo_sos, hi_sos, cols: int):
-    if LIB is None:
-        return None
     import numpy as np
 
     if (
@@ -293,7 +317,7 @@ def bands(y, lo_sos, hi_sos, cols: int):
     lo = np.ascontiguousarray(lo_sos, dtype=np.float64).reshape(-1)
     hi = np.ascontiguousarray(hi_sos, dtype=np.float64).reshape(-1)
     if lo.size != 6 or hi.size != 6:
-        return None  # only second order, one section
+        raise ValueError("Native filters must be one second order section")
     if (
         not np.isfinite(lo).all()
         or not np.isfinite(hi).all()
@@ -318,24 +342,24 @@ def bands(y, lo_sos, hi_sos, cols: int):
     return out
 
 # ------------------------------------------------------------
-# One histogram of the onset weights per candidate tempo (the phase of each frame in bins, as numpy.bincount sums them), same
-# values as the Python scan to the last bit. steps: the phase step of each candidate. None without the library
+# One histogram of the onset weights per candidate tempo (the phase of each frame in bins, as numpy.bincount sums them).
+# steps: the phase step of each candidate, in 1 / 2^bits of a bin
 def phase_hist(flux, bits: int, bins: int, steps):
-    if LIB is None:
-        return None
     import numpy as np
 
     flux = np.ascontiguousarray(flux, dtype=np.float64)
     steps = np.ascontiguousarray(steps, dtype=np.int64)
     if flux.ndim != 1 or steps.ndim != 1 or not 0 < bins <= 4096 or not 0 <= bits <= 62:
-        return None
+        raise ValueError("Native phase histogram inputs are out of range")
     out = np.empty((len(steps), bins), dtype=np.float64)
     if len(steps) == 0:
         return out
     ok = LIB.bb_phase_hist(
         flux.ctypes.data, len(flux), bits, bins, steps.ctypes.data, len(steps), out.ctypes.data
     )
-    return out if ok == 1 else None
+    if ok != 1:
+        raise ValueError("Native phase steps are out of range")
+    return out
 
 # ------------------------------------------------------------
 def _u32(v) -> int:
@@ -355,22 +379,28 @@ def _blob(strings: list[str]):
     return ctypes.create_string_buffer(b"".join(raw), pos + 1), spans
 
 # ------------------------------------------------------------
-# Builds the whole export.pdb, same as pdbwrite.build_py_file builds it.
-# tracks: (id, art, size, samplerate, bitrate, track_no, disc_no, plays, year, color, rating, filetype, bpm, duration, [14 strings]).
-# nodes: (parent, sort, id, folder, name); entries: (pos, track id, playlist id). None when the library is absent or cannot write it.
+# Builds the whole export.pdb. ValueError when a value is out of range or a row does not fit in a page.
+# tracks: (id, art, size, samplerate, bitrate, track_no, disc_no, plays, year, color, rating, filetype, bpm, duration, [14 strings]);
+# nodes: (parent, sort, id, folder, name); entries: (pos, track id, playlist id); history: (id, name) lists and (track id, list id, place) entries.
 def pdb_write(
-    tracks: list, nodes: list, entries: list, today: str, static: dict[int, bytes]
-) -> bytes | None:
-    if LIB is None:
-        return None
+    tracks: list,
+    nodes: list,
+    entries: list,
+    today: str,
+    static: dict[int, bytes],
+    history: tuple[list, list] = ([], []),
+) -> bytes:
     if any(len(track) != 15 or len(track[14]) != 14 for track in tracks):
         raise ValueError("Native tracks require exactly 14 metadata strings")
-    for count in (len(tracks), len(nodes), len(entries)):
+    lists, plays = history
+    for count in (len(tracks), len(nodes), len(entries), len(lists), len(plays)):
         _u32(count)
     for page in static.values():
         if len(page) != PAGE:
             raise ValueError("a static page is not 4096 bytes")
-    strings = [x for t in tracks for x in t[14]] + [n[4] for n in nodes]
+    strings = (
+        [x for t in tracks for x in t[14]] + [n[4] for n in nodes] + [h[1] for h in lists]
+    )
     blob, spans = _blob(strings)
     arr = (TbTrack * max(1, len(tracks)))()
     for i, t in enumerate(tracks):
@@ -403,6 +433,15 @@ def pdb_write(
     earr = (TbEntry * max(1, len(entries)))()
     for i, e in enumerate(entries):
         earr[i].pos, earr[i].tid, earr[i].me = (_u32(v) for v in e)
+    # a history list rides in a TbNode (id and name), an entry in a TbEntry, its three u32 in row order
+    base += len(nodes)
+    harr = (TbNode * max(1, len(lists)))()
+    for i, h in enumerate(lists):
+        harr[i].id = _u32(h[0])
+        harr[i].off, harr[i].len = spans[base + i]
+    parr = (TbEntry * max(1, len(plays)))()
+    for i, e in enumerate(plays):
+        parr[i].pos, parr[i].tid, parr[i].me = (_u32(v) for v in e)
     u8p = ctypes.POINTER(ctypes.c_uint8)
     stat = (u8p * N_TABLES)()
     keep = []
@@ -421,13 +460,17 @@ def pdb_write(
         len(nodes),
         earr,
         len(entries),
+        harr,
+        len(lists),
+        parr,
+        len(plays),
         stat,
     )
     size = LIB.bb_pdb_write(*args, None, 0)
     if size == 0:
         raise ValueError("a row does not fit in a page")
     if size < 0:
-        return None
+        raise ValueError("a value is out of range or a text cannot be written in export.pdb")
     out = ctypes.create_string_buffer(_output_size(size))
     if LIB.bb_pdb_write(*args, out, size) != size:
         raise RuntimeError("native pdb write changed its size")
@@ -435,7 +478,7 @@ def pdb_write(
 
 # --------------------------------------------------
 # ANLZ0000.DAT and .EXT of one track. hot / mem: (hotcue, start, length, stripped name, colour id, rgb);
-# waves: the detail, 400, 100 and 1200 column Bands. None without the library
+# waves: the detail, 400, 100 and 1200 column Bands. ValueError for a value the files cannot hold
 def anlz_build(
     path: str,
     bpm: float,
@@ -445,9 +488,7 @@ def anlz_build(
     hot: list,
     mem: list,
     waves: list,
-) -> tuple[bytes, bytes] | None:
-    if LIB is None:
-        return None
+) -> tuple[bytes, bytes]:
     if len(waves) != 4:
         raise ValueError("Native ANLZ requires exactly four waveforms")
     if not all(math.isfinite(value) for value in (bpm, duration, anchor)):
@@ -499,8 +540,8 @@ def anlz_build(
         *[ctypes.byref(w) for w in tw],
     )
     if LIB.bb_anlz_build(*args, None, 0, None, 0, sizes) != 0:
-        return None
+        raise ValueError("a time or a text of the track does not fit in the analysis files")
     dat, ext = (ctypes.create_string_buffer(_output_size(size)) for size in sizes)
     if LIB.bb_anlz_build(*args, dat, sizes[0], ext, sizes[1], sizes) != 0:
-        return None
+        raise RuntimeError("native analysis build failed on its second pass")
     return dat.raw, ext.raw

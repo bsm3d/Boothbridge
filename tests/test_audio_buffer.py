@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.1.0
+# Version du fichier : 1.2.0
 # Fonction du fichier : Checks the audio buffer used for playback and metronome clicks against reference signals and sample positions.
 
 import os
@@ -153,7 +153,7 @@ class AudioBufferTests(unittest.TestCase):
                 player.source.return_value = QUrl.fromLocalFile(source)
                 player.mediaStatus.return_value = status
                 engine = SimpleNamespace(path="track.wav", next_path=next_path, a=player,
-                                         decks=[(player, output)], volume=.7, stop=Mock())
+                                         decks=[(player, output)], volume=.7, rate=1.0, stop=Mock())
                 with patch("djapp.ui.player.os.path.isfile", return_value=True):
                     self.assertTrue(Engine.play(engine, "track.wav"))
                 engine.stop.assert_called_once()

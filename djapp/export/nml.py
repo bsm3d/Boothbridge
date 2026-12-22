@@ -1,10 +1,11 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.1.0
-# Fonction du fichier : Traktor collection export to NML 19 XML, with paths split into volume, folder and file.
+# Version du fichier : 1.2.0
+# Fonction du fichier : Writes the Traktor collection.nml export (NML 19) with tracks, cues, beat grids and folders.
 
 from __future__ import annotations
 
+import json
 import os
 import threading
 import xml.etree.ElementTree as ET
@@ -14,7 +15,7 @@ from pathlib import PurePosixPath, PureWindowsPath
 from .. import keys
 from ..model import GRID, Node, Track, unique_tracks
 from ..mp3time import to_decks
-from ..sources.nml import COLOR_TO_RB
+from ..sources.nml import COLOR_TO_RB, EXTRA
 from .common import clean, copy_tracks, start, where, write_xml
 from .files import Report, keep_original
 from .fit import fit
@@ -44,6 +45,22 @@ def nml_date(iso: str) -> str:
         return ""
     return f"{d.year}/{d.month}/{d.day}"
 
+# the pass-through attributes of a track by element, cleaned, and only the ones EXTRA names
+def extra_of(t: Track) -> dict[str, dict[str, str]]:
+    out: dict[str, dict[str, str]] = {tag: {} for tag in EXTRA}
+    try:
+        given = json.loads(t.nml_extra) if t.nml_extra else {}
+    except ValueError:
+        given = {}
+    if not isinstance(given, dict):
+        return out
+    for tag, names in EXTRA.items():
+        for name in names:
+            value = given.get(f"{tag}@{name}")
+            if isinstance(value, str) and value:
+                out[tag][name] = clean(value)
+    return out
+
 def entry(t: Track, path: str) -> ET.Element:
     t = to_decks(fit(t))
     e = ET.Element(
@@ -67,6 +84,7 @@ def entry(t: Track, path: str) -> ET.Element:
     alb = {"TITLE": clean(t.album)}
     if t.track_no:
         alb["TRACK"] = str(t.track_no)
+    alb.update(extra_of(t)["ALBUM"])
     ET.SubElement(e, "ALBUM", alb)
     ET.SubElement(e, "MODIFICATION_INFO", AUTHOR_TYPE="user")
 
@@ -89,16 +107,20 @@ def entry(t: Track, path: str) -> ET.Element:
         "RELEASE_DATE": f"{t.year}/1/1" if t.year else "",
         "COLOR": RB_TO_COLOR.get(t.color, ""),
     }
-    ET.SubElement(e, "INFO", {k: clean(v) for k, v in info.items() if v not in ("", 0)})
+    given = extra_of(t)
+    shown = {k: clean(v) for k, v in info.items() if v not in ("", 0)}
+    shown.update({n: v for n, v in given["INFO"].items() if n not in shown})
+    ET.SubElement(e, "INFO", shown)
 
     if t.bpm > 0:
         ET.SubElement(e, "TEMPO", BPM=f"{t.bpm:.6f}", BPM_QUALITY="100.000000")
     if t.gain:
+        loud = extra_of(t)["LOUDNESS"]
         ET.SubElement(
             e,
             "LOUDNESS",
-            PEAK_DB="0.000000",
-            PERCEIVED_DB=f"{t.gain:.6f}",
+            PEAK_DB=loud.get("PEAK_DB", "0.000000"),
+            PERCEIVED_DB=loud.get("PERCEIVED_DB", f"{t.gain:.6f}"),
             ANALYZED_DB=f"{t.gain:.6f}",
         )
     if t.key is not None:

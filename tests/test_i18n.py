@@ -1,7 +1,7 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.1.0
-# Fonction du fichier : Checks the translation mechanics: five languages with English as the source, and how the language is chosen.
+# Version du fichier : 1.2.0
+# Fonction du fichier : Checks the translation mechanics: English and French, English as the source, and how the language is chosen.
 
 import os
 import sys
@@ -22,14 +22,14 @@ class MechanicsTests(unittest.TestCase):
     def tearDown(self):
         i18n.set_language("en")
 
-    def test_the_five_languages_and_english_as_the_source(self):
-        self.assertEqual(list(i18n.LANGUAGES), ["en", "fr", "de", "es", "zh"])
+    def test_english_and_french_with_english_as_the_source(self):
+        self.assertEqual(list(i18n.LANGUAGES), ["en", "fr"])
         self.assertEqual(i18n.SOURCE, "en")
 
     def test_english_and_a_missing_translation_show_the_english_text(self):
         i18n.set_language("en")
         self.assertEqual(i18n.tr("Something that is not in a catalog"), "Something that is not in a catalog")
-        i18n.set_language("de")
+        i18n.set_language("fr")
         self.assertEqual(i18n.tr("Something that is not in a catalog"), "Something that is not in a catalog")
 
     def test_fields_are_filled_in_the_translated_text(self):
@@ -64,7 +64,7 @@ class MechanicsTests(unittest.TestCase):
 
     def test_the_setting_keeps_a_known_language_and_empties_the_others(self):
         self.assertEqual(settings.DEFAULTS["language"], "")
-        for saved, want in (("fr", "fr"), ("zh", "zh"), ("xx", ""), ("", "")):
+        for saved, want in (("fr", "fr"), ("de", ""), ("zh", ""), ("xx", ""), ("", "")):
             with self.subTest(saved=saved):
                 with patch("builtins.open", unittest.mock.mock_open(read_data='{"language": "%s"}' % saved)):
                     self.assertEqual(settings.load()["language"], want)
@@ -136,11 +136,11 @@ class PreferencesLanguageTests(unittest.TestCase):
         from PySide6.QtWidgets import QMessageBox
 
         dlg, cfg = self.options("en")
-        dlg.language.setCurrentIndex(dlg.language.findData("de"))
+        dlg.language.setCurrentIndex(dlg.language.findData("fr"))
         said = []
         with patch.object(QMessageBox, "information", lambda *a: said.append(a[2])):
             dlg.accept()
-        self.assertEqual(cfg["language"], "de")
+        self.assertEqual(cfg["language"], "fr")
         self.assertEqual(len(said), 1)
 
 

@@ -1,7 +1,7 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.1.0
-# Fonction du fichier : Registry of export formats mapped to their writer modules, and the entry point that runs an export.
+# Version du fichier : 1.2.0
+# Fonction du fichier : Registry of the export writers by format name, plus the entry points to read and merge the CDJ key contents.
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ import sys
 
 from ..model import Node
 from . import manifest
-from .files import Report
+from .files import NoRoom, Report
 
 # the writer of each format: module of this package and the function that does the export
 WRITERS = {
@@ -58,8 +58,8 @@ def merge_names(nodes: list[Node], summary) -> list[str]:
     return keymerge.merge_names(nodes, summary)
 
 # ------------------------------------------
-# Runs the export, then computes checksums of everything written. With verify_copy the export is read back from the drive and compared.
-# A CDJ/USB export keeps the playlists on the key (cfg["key_mode"] "keep", the default) and merges into them, or replaces the database ("replace").
+# Checksums are taken of everything written, after the export. With verify_copy the whole export is read back from the drive and compared to them.
+# cfg key_mode "keep" (default of the settings) merges the new playlists into those on the key, "replace" (also a config without key_mode) rewrites the whole database.
 # A key whose database cannot be read is refused in keep mode with a ValueError, before anything is written.
 def run(
     fmt: str, nodes: list[Node], out: str, cfg: dict, progress=None, cancel=None
@@ -91,27 +91,47 @@ def run(
 
             old = keymerge.read_existing(out, reading)
     man = manifest.Manifest(out)
-    rep = None
-    if fmt == "CDJ/USB":
-        from .cdj import usb
+    try:
+        rep = None
+        if fmt == "CDJ/USB":
+            from .cdj import reference, usb
 
-        rep = usb.export(
-            nodes,
-            out,
-            cfg["verify_copy"],
-            cfg["anlz_processes"],
-            progress,
-            cancel,
-            man,
-            old,
-            cfg.get("player_settings", ""),
-        )
-    if rep is None:
-        module, name = WRITERS[fmt]
-        writer = getattr(importlib.import_module(f".{module}", __package__), name)
-        rep = writer(
-            nodes, out, cfg["copy_music"], cfg["verify_copy"], progress, cancel, man
-        )
+            rep = usb.export(
+                nodes,
+                out,
+                cfg["verify_copy"],
+                cfg["anlz_processes"],
+                progress,
+                cancel,
+                man,
+                old,
+                cfg.get("player_settings", ""),
+                cfg.get("cdj_column", ""),
+                reference.format_display(reference.display_choices(cfg)),
+                reference.format_categories(
+                    reference.fixed_categories(
+                        reference.parse_categories(cfg.get("cdj_categories", ""))
+                    )
+                ),
+                reference.format_sorts(
+                    reference.fixed_sorts(reference.parse_sorts(cfg.get("cdj_sorts", "")))
+                ),
+            )
+        if rep is None:
+            module, name = WRITERS[fmt]
+            writer = getattr(importlib.import_module(f".{module}", __package__), name)
+            rep = writer(
+                nodes, out, cfg["copy_music"], cfg["verify_copy"], progress, cancel, man
+            )
+    except NoRoom:
+        # refused before anything was written: the checksums of the export that is there go back
+        man.restore()
+        raise
+    return seal(rep, man, out, cfg, progress, cancel)
+
+# ------------------------------------------------------------
+# the checksums of everything written, and with verify_copy the read back of the drive
+def seal(rep: Report, man, out: str, cfg: dict, progress=None, cancel=None) -> Report:
     rep.manifest = man.save()
     if cfg["verify_copy"]:
         chk = manifest.verify(out, progress, cancel, lenient=man.carried)
@@ -122,3 +142,56 @@ def run(
         if chk.error:
             rep.errors.append(chk.error)
     return rep
+
+# ------------------------------------------------------------
+# Takes playlists off the key at out, named as the key summary lists them (Folder / Name).
+# Their tracks go too, audio and analysis, unless a playlist left on the key holds them. The
+# new database is written first and the files are deleted after it, so a failure on the way
+# leaves a key that works, at worst with files nobody lists. ValueError when the key cannot be
+# read or none of the names is on it, before anything is changed.
+def remove(
+    out: str, names: list[str], cfg: dict, progress=None, cancel=None
+) -> Report:
+    from .cdj import keymerge, reference, removal, usb
+
+    out = os.path.abspath(out)
+    say = progress or (lambda pct, msg: None)
+
+    def reading(pct, msg):
+        if cancel is not None and cancel.is_set():
+            raise manifest.Cancelled()
+        say(0, msg)
+
+    old = keymerge.read_existing(out, reading)
+    if old is None:
+        raise ValueError(f"{out} has no database to take playlists from")
+    plan = removal.trim(old, names)
+    if not plan.removed:
+        raise ValueError("None of these playlists is on the key")
+    man = manifest.Manifest(out)
+    rep = usb.export(
+        [],
+        out,
+        cfg["verify_copy"],
+        cfg["anlz_processes"],
+        progress,
+        cancel,
+        man,
+        plan.data,
+        cfg.get("player_settings", ""),
+        cfg.get("cdj_column", ""),
+        reference.format_display(reference.display_choices(cfg)),
+        reference.format_categories(
+            reference.fixed_categories(reference.parse_categories(cfg.get("cdj_categories", "")))
+        ),
+        reference.format_sorts(
+            reference.fixed_sorts(reference.parse_sorts(cfg.get("cdj_sorts", "")))
+        ),
+        True,
+    )
+    say(98, "Deleting the files of the tracks that left the key...")
+    rep.removed = plan.removed
+    rep.deleted, rep.freed, rep.undeleted = removal.delete_files(
+        plan.data.root, plan.orphans, old.anlz
+    )
+    return seal(rep, man, out, cfg, progress, cancel)

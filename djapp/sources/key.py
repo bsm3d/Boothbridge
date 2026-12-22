@@ -1,7 +1,7 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.1.0
-# Fonction du fichier : Reader for a CDJ USB key that turns export.pdb and ANLZ files back into playlists, writing nothing to the key.
+# Version du fichier : 1.2.0
+# Fonction du fichier : Reads a CDJ USB key back into playlists, tracks, beat grids and cues from its export.pdb and ANLZ files.
 
 # the inverse of the CDJ export: the playlist tree of PIONEER/rekordbox/export.pdb, every track
 # row, and the beat grid and cues of its ANLZ files. A track's path is the audio file on the key.
@@ -49,6 +49,8 @@ class KeyData:
     intact: set[str] = field(default_factory=set)
     # the tracks that are in no playlist, read like the others so a new database can keep them
     extra: list[Track] = field(default_factory=list)
+    # the play history the players wrote: (list id, name, its tracks in play order)
+    history: list[tuple[int, str, list[Track]]] = field(default_factory=list)
 
 # finding the database
 
@@ -129,6 +131,8 @@ def outline(tree) -> tuple[list[tuple[object, int]], int]:
 
 def cue_of(c) -> Cue:
     loop = c.loop and c.end is not None and c.end > c.start
+    # the palette code goes with the colour, so a rekordbox key keeps its hot cue colours
+    palette = c.palette << 24 | int(c.color[1:], 16) if c.palette and c.color else 0
     return Cue(
         name=c.name,
         kind=LOOP if loop else CUE,
@@ -136,6 +140,7 @@ def cue_of(c) -> Cue:
         length=float(c.end - c.start) if loop else 0.0,
         hotcue=c.slot - 1,
         color=c.color,
+        palette=palette,
     )
 
 # ------------------------------------------------------------
@@ -214,7 +219,8 @@ def read(path: str, music_root: str = "", progress: Progress | None = None) -> K
             twice += 1
             continue
         s = r.strings
-        t = Track(title=s[17], comment=s[16], added=s[10])
+        # string 15 is the date added, 10 the file date (rbxport rows.rs), the older rows may only have 10
+        t = Track(title=s[17], comment=s[16], added=s[15] or s[10])
         t.artist = artists.get(r.artist, "") if r.artist else ""
         album, album_artist = albums.get(r.album, ("", 0)) if r.album else ("", 0)
         t.album = album
@@ -250,6 +256,7 @@ def read(path: str, music_root: str = "", progress: Progress | None = None) -> K
             f"track ids that appear twice in the database, the first row is used: {twice}"
         )
 
+    # the playlists, from the tree rows
     members: dict[int, list[tuple[int, int, int]]] = {}
     for i, (pos, tid, pid) in enumerate(entries):
         members.setdefault(pid, []).append((pos, i, tid))
@@ -279,6 +286,7 @@ def read(path: str, music_root: str = "", progress: Progress | None = None) -> K
     if left:
         warn(f"playlists that could not be placed in the tree, left out: {left}")
 
+    # beat grids and cues
     todo = list(by_id)
     intact: set[str] = set()
     for n, i in enumerate(todo):
@@ -303,10 +311,36 @@ def read(path: str, music_root: str = "", progress: Progress | None = None) -> K
     anlz = {u.lower(): anlz_of[i] for i, u in usb_of.items() if u}
     art = {u.lower(): art_of[i] for i, u in usb_of.items() if u and art_of[i]}
     extra = [by_id[i] for i in by_id if i not in used and usb_of[i]]
+    history = played(pdb, by_id, usb_of, warn)
     cb(100, f"{len(used)} tracks")
     return KeyData(
-        root, nodes, warnings, anlz, len(by_id) - len(used), art, intact, extra
+        root, nodes, warnings, anlz, len(by_id) - len(used), art, intact, extra, history
     )
+
+# ------------------------------------------------------------
+# the history lists with their tracks, in the order played. A track that is not on the key
+# drops out of its list, a history that cannot be read is only a warning
+def played(pdb, by_id: dict, usb_of: dict, warn) -> list[tuple[int, str, list[Track]]]:
+    from ..export.cdj import pdbread
+
+    try:
+        lists, plays = pdbread.history(pdb)
+    except pdbread.PdbError as e:
+        warn(f"the play history could not be read, it is left out: {e}")
+        return []
+    found: dict[int, tuple[str, list[Track]]] = {}
+    for ident, name in lists:
+        found.setdefault(ident, (name, []))
+    lost = 0
+    for track_id, list_id, _place in sorted(plays, key=lambda e: (e[1], e[2])):
+        t = by_id.get(track_id)
+        if list_id in found and t is not None and usb_of.get(track_id):
+            found[list_id][1].append(t)
+        else:
+            lost += 1
+    if lost:
+        warn(f"play history entries without their track or list, left out: {lost}")
+    return [(ident, name, tracks) for ident, (name, tracks) in found.items()]
 
 # ------------------------------------------------------------
 # the playlists of a key. What could not be read is logged as a warning. notes, when given,

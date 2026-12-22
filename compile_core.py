@@ -1,7 +1,7 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.1.0
-# Fonction du fichier : Build script that compiles the Python core to native modules with Cython and builds the optional C++ library.
+# Version du fichier : 1.2.0
+# Fonction du fichier : Build script that compiles the Python core to native modules with Cython and builds the C++ library.
 
 # Copies the package to build/stage and turns each module into a .pyd (Cython, then gcc). The two __init__ files with logic go through PyArmor instead.
 # Needs cython, pyarmor and MinGW gcc (CC or BB_CXX when it is not on the PATH). --native only builds core/fastcore.cpp beside the sources.
@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import os
+import platform
 import shutil
 import subprocess
 import sys
@@ -25,12 +26,12 @@ PKG = STAGE / "djapp"
 
 # relative to the package: every module. __init__.py stays Python (a package cannot be a lone
 # extension) and __main__.py is the launcher of python -m, the exe starts from main.py
-KEEP = ("__init__.py", "__main__.py", "_seal.py", "integrity.py")
+KEEP = ("__init__.py", "__main__.py", "_seal.py", "brand.py", "floor.py", "integrity.py")
 CORE = ["*.py", "ui/*.py", "sources/*.py", "export/*.py", "export/cdj/*.py"]
 
 # the __init__ files that carry code (the readers' entry point, the export entry point).
-# __init__.py of the package, integrity.py and _seal.py run before the seal is checked: they
-# stay plain Python, nothing native may load before the check
+# __init__.py of the package, brand.py, floor.py, integrity.py and _seal.py run before the processor
+# and the seal are checked: they stay plain Python, nothing native may load before the checks
 PROTECT = ["sources/__init__.py", "export/__init__.py"]
 RUNTIME = "pyarmor_runtime_000000"
 
@@ -151,6 +152,15 @@ def find_cxx() -> list[str]:
         sys.exit("no C++ compiler: install MSYS2 ucrt64 (g++), or set BB_CXX")
     return [found]
 
+# The floor of the program is AVX (djapp/floor.py checks it at the start), an Intel Core i7-4930K runs it: no AVX2, no FMA.
+# Windows keeps the stack on 16 bytes and gcc writes aligned moves of 32 bytes there, a crash: the assembler makes them unaligned
+def arch_flags(compiler: str) -> list[str]:
+    if platform.machine().lower() not in ("amd64", "x86_64"):
+        return []
+    if sys.platform == "win32" and "clang" not in Path(compiler).name:
+        return ["-mavx", "-Wa,-muse-unaligned-vector-move"]
+    return ["-mavx"]
+
 def find_cc() -> str:
     found = find_tool("CC", ("gcc", "clang"))
     if not found:
@@ -177,17 +187,21 @@ def build_native(dest: Path):
                 time.sleep(0.5)
         else:
             sys.exit(f"{old.name} is in use, close the programs that loaded it")
-    # no fused multiply-add: the results must match the Python reference to the last bit
+    # no fused multiply-add: the results must stay the recorded ones to the last bit
     # -s: no symbols and no .pdb, --gc-sections: only the code that is called stays
     hardening = ["-fstack-protector-strong", "-D_FORTIFY_SOURCE=2"]
     if sys.platform == "win32":
         hardening += ["-static", "-Wl,--dynamicbase", "-Wl,--nxcompat", "-Wl,--high-entropy-va"]
     elif sys.platform != "darwin":
         hardening += ["-Wl,-z,relro", "-Wl,-z,now", "-Wl,-z,noexecstack"]
+    strip = ["-Wl,-dead_strip"] if sys.platform == "darwin" else ["-s", "-Wl,--gc-sections"]
+    cxx = find_cxx()
     cmd = [
-        *find_cxx(),
-        "-std=c++17",
+        *cxx,
+        "-std=c++23",
         "-O2",
+        "-DNDEBUG",
+        *arch_flags(cxx[0]),
         *hardening,
         "-shared",
         "-fPIC",
@@ -196,8 +210,7 @@ def build_native(dest: Path):
         "-fno-rtti",
         "-ffunction-sections",
         "-fdata-sections",
-        "-s",
-        "-Wl,--gc-sections",
+        *strip,
         "-o",
         str(out),
         str(CPP),
@@ -233,7 +246,7 @@ def compile_one(src: Path, cc: str):
     out = src.with_name(src.stem + (sysconfig.get_config_var("EXT_SUFFIX") or ".pyd"))
     libs = Path(sys.base_prefix) / "libs"
     command = [
-        cc, "-w", *FLAGS, *HARDENING, "-shared", "-static", f"-I{sysconfig.get_paths()['include']}", str(c_file),
+        cc, "-w", *FLAGS, *arch_flags(cc), *HARDENING, "-shared", "-static", f"-I{sysconfig.get_paths()['include']}", str(c_file),
         "-o", str(out), *HARDENING_LINK, f"-L{libs}", f"-l:python{sys.version_info.major}{sys.version_info.minor}.lib",
     ]
     env = dict(os.environ)

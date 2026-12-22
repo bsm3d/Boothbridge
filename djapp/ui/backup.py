@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.1.0
+# Version du fichier : 1.2.0
 # Fonction du fichier : Qt panel for creating, restoring and verifying ZIP backups, with a disk-transfer animation.
 
 from PySide6.QtCore import Qt, QTimer

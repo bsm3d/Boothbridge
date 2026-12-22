@@ -1,9 +1,9 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.1.0
-# Fonction du fichier : Reports the interface texts that have no translation in the catalogs of djapp/lang, by reading the code.
+# Version du fichier : 1.2.0
+# Fonction du fichier : Lists the interface texts that lack a translation in the language catalogs.
 
-# Only plain strings are checked: a variable or an f-string cannot be translated and is reported as such.
+# Texts that are not plain strings (a variable, an f-string) cannot be translated and are reported
 # python tools/i18n_check.py [--lang fr] [--files]
 
 from __future__ import annotations

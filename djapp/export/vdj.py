@@ -1,10 +1,10 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.1.0
-# Fonction du fichier : VirtualDJ export that writes one folder XML per playlist in a tree of folders, without a database.
+# Version du fichier : 1.2.0
+# Fonction du fichier : Writes VirtualDJ playlists as .vdjfolder XML files in a folder tree, without touching its database.
 
-# VirtualDJ keeps its lists as small XML files: one <VirtualFolder> per playlist, one <song> per track. Only path is required, size helps it find the track.
-# No database.xml is written: merging into the user's database is a gamble, so cues, loops and beat grids stay behind.
+# <VirtualFolder> holds one <song> per track, only path is required, size helps VirtualDJ find the track in its own database.
+# No database.xml is written: merging one into a user's database would be a gamble, so cues, loops and beat grids stay behind.
 # The bpm attribute is left out too: the public page does not say in which unit it is read.
 
 from __future__ import annotations

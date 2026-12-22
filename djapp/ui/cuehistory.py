@@ -1,7 +1,7 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.1.0
-# Fonction du fichier : Undo and redo of cue edits, kept per track and shared by the player and the cue timeline.
+# Version du fichier : 1.2.0
+# Fonction du fichier : Undo and redo history of cue edits per track, shared by the player and the cue timeline.
 
 from __future__ import annotations
 
@@ -17,8 +17,9 @@ _edits: dict[int, int] = {}  # id(track) -> edits recorded so far
 def edits(t: Track) -> int:
     return _edits.get(id(t), 0)
 
+# attention -> bug = the palette code of a hot cue read from a key was not kept, an undo turned its colour into the nearest one
 def snap(t: Track) -> tuple:
-    cues = tuple((c.name, c.kind, c.start, c.length, c.hotcue, c.color) for c in t.cues)
+    cues = tuple((c.name, c.kind, c.start, c.length, c.hotcue, c.color, c.palette) for c in t.cues)
     return cues, t.bpm, t.grid
 
 # ----------------------------------------
@@ -55,8 +56,8 @@ def _restore(t: Track, state: tuple):
     cues, t.bpm, t.grid = state
     if cues != snap(t)[0]:
         t.cues[:] = [
-            Cue(name=n, kind=k, start=s, length=ln, hotcue=h, color=c)
-            for n, k, s, ln, h, c in cues
+            Cue(name=n, kind=k, start=s, length=ln, hotcue=h, color=c, palette=p)
+            for n, k, s, ln, h, c, p in cues
         ]
 
 # --------------------------------------------------------

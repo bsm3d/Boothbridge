@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.1.0
+# Version du fichier : 1.2.0
 # Fonction du fichier : Tabs of the test center window (random, monkey, memory, reports) that build commands and show their logs.
 
 # the tabs of the test center: Aléatoire, Monkey, Mémoire and Rapports. Every long run is a child

@@ -1,7 +1,7 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.1.0
-# Fonction du fichier : Application start that handles the command line options and launches the graphical main window.
+# Version du fichier : 1.2.0
+# Fonction du fichier : Application start: command line modes (export, verify), logging, crash hooks and the main window launch.
 
 from __future__ import annotations
 
@@ -11,8 +11,10 @@ import os
 import sys
 from pathlib import Path
 
-from . import APP_NAME, i18n, settings
+from . import APP_NAME, flavor, i18n, settings
 from .brand import LOG_FILE
+
+CRASH_FILE = LOG_FILE.rsplit(".", 1)[0] + "-crash.log"
 
 USAGE = (
     f"{APP_NAME} --export COLLECTION OUTPUT [--format FORMAT] [--music FOLDER]"
@@ -28,6 +30,7 @@ USAGE = (
     "--replace writes a database with the new playlists only. Either way the database that was on\n"
     "the key is saved first as PIONEER/rekordbox/export.pdb.bak.\n"
     "--verify reads an export back and compares it to the checksums written with it."
+    f"{flavor.USAGE_NOTES}"
 )
 
 def plural(n: int, word: str) -> str:
@@ -97,6 +100,9 @@ def headless(argv: list[str]) -> int:
             )
     for m in rep.missing:
         log.warning("missing: %s", m)
+    for m in rep.key_lost:
+        if m not in rep.missing:
+            log.warning("no audio file on the key any more, left out: %s", m)
     if rep.errors:
         log_line(f"{plural(len(rep.errors), 'error')}, the first: {rep.errors[0]}")
     if rep.left_out:
@@ -138,6 +144,7 @@ def verify(argv: list[str]) -> int:
 MODES = (
     "--export",
     "--verify",
+    *flavor.COMMANDS,
 )
 OPTIONS = (
     "--format",
@@ -191,7 +198,7 @@ def qt_translator(app, code: str):
 
     if code == i18n.SOURCE:
         return
-    name = {"zh": "zh_CN"}.get(code, code)
+    name = code
     # the folder Qt reports, then the one next to the PySide6 package (a frozen build keeps them there)
     folders = [
         QLibraryInfo.path(QLibraryInfo.TranslationsPath),
@@ -204,6 +211,44 @@ def qt_translator(app, code: str):
             logging.getLogger(__name__).info("Qt translations from %s", folder)
             return
     logging.getLogger(__name__).info("no Qt translation found for %s", name)
+
+# attention -> bug = the built program has no console: such an error left no trace at all.
+# An uncaught error goes to the log (the file, then the Log window once it exists). A Qt slot that raises ends here too, and the window lives on.
+def log_unhandled():
+    import threading
+
+    log = logging.getLogger(APP_NAME)
+
+    def hook(kind, value, trace):
+        if issubclass(kind, KeyboardInterrupt):
+            return sys.__excepthook__(kind, value, trace)
+        log.critical("Unhandled error", exc_info=(kind, value, trace))
+
+    def thread_hook(args):
+        if args.exc_type is SystemExit:
+            return
+        log.critical(
+            "Unhandled error in the thread %s",
+            args.thread.name if args.thread else "?",
+            exc_info=(args.exc_type, args.exc_value, args.exc_traceback),
+        )
+
+    sys.excepthook = hook
+    threading.excepthook = thread_hook
+
+# a crash below Python (a library, the compiled core): the stack of every thread is written to
+# a file beside the log, where a console would have shown it
+crash_file = None
+
+def log_crashes():
+    import faulthandler
+
+    global crash_file
+    try:
+        crash_file = open(settings.data_dir() / CRASH_FILE, "a", encoding="utf-8")  # noqa: SIM115
+        faulthandler.enable(crash_file)
+    except (OSError, ValueError, RuntimeError):
+        crash_file = None
 
 def main() -> int:
     # the analysis workers are processes, a frozen build re-enters here without this
@@ -233,6 +278,15 @@ def main() -> int:
     if code is not None:
         return code
 
+    # the engine is loaded now: without it no track is analysed and no key is written
+    try:
+        from . import native  # noqa: F401
+    except RuntimeError as e:
+        if getattr(sys, "frozen", False):
+            return integrity.stop([str(e)], quiet=any(a in sys.argv for a in MODES))
+        print(e, file=sys.stderr)
+        return 3
+
     settings.migrate()
     cfg = settings.load()
     root = logging.getLogger()
@@ -242,12 +296,17 @@ def main() -> int:
         logging.Formatter("%(asctime)s %(levelname)s %(name)s: %(message)s")
     )
     root.addHandler(fh)
+    log_unhandled()
 
     if "--export" in sys.argv:
         return headless(sys.argv)
     if "--verify" in sys.argv:
         return verify(sys.argv)
+    for option, run in flavor.COMMANDS.items():
+        if option in sys.argv:
+            return run(sys.argv)
 
+    log_crashes()
     from PySide6.QtGui import QIcon
     from PySide6.QtWidgets import QApplication
 
@@ -266,6 +325,7 @@ def main() -> int:
         QMessageBox.critical(None, APP_NAME, str(e))
         return 1
     app.setWindowIcon(QIcon(str(Path(__file__).parent / "ui" / "res" / "icon.png")))
+    flavor.start(app)
     app.setStyleSheet(theme.STYLE)
 
     # the language is asked at the first start, then it is a setting of the Preferences

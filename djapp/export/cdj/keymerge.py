@@ -1,10 +1,11 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.1.0
-# Fonction du fichier : Reads the playlists already on a CDJ key and merges new ones into them without losing existing ones.
+# Version du fichier : 1.2.0
+# Fonction du fichier : Reads the playlists already on a CDJ key and merges new ones into them, backing up export.pdb first.
 
-# An export reads the key first and merges into it: a fresh export.pdb would lose the playlists already there.
-# Layout from rekordbox keys and crate-digger research. The merge is pure tree handling with no I/O, so a window can show the outcome before anything is written.
+# A fresh export.pdb would wipe the playlists already on a key, so an export reads the key first and merges into it.
+# Layout from rekordbox keys and crate-digger research, nothing from Pioneer code.
+# The merge is pure tree handling with no I/O, so a window can show the outcome before anything is written.
 
 from __future__ import annotations
 
@@ -168,8 +169,8 @@ def _same_entry(a: Node, b: Node) -> bool:
 
 # ------------------------------------------------------------
 # Returns (merged tree, names replaced as Folder / Name). Neither input is modified.
-# Same folder path and name (case ignored): the new playlist takes the old place, folders merge level by level. Other new entries go after the existing ones.
-# A track is identified by ident(track) (lower case path by default); on a shared identity the new track wins, in the playlists that stay too.
+# Same folder path and name (case ignored): the new playlist takes the old one's place, folders merge level by level. Others go after the existing entries.
+# A track is identified by ident(track), lower case path by default, and is one Track object everywhere. On a shared identity the new track wins.
 def merge(
     new_nodes: list[Node],
     existing_nodes: list[Node],

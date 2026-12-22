@@ -1,8 +1,9 @@
 // Boothbridge
 // © Benoit Saint-Moulin - 2026
-// Version du fichier : 1.1.0
-// Fonction du fichier : C++ writer for the ANLZ analysis file sections in big endian, included by fastcore.cpp.
+// Version du fichier : 1.2.0
+// Fonction du fichier : Native C++ writer for the ANLZ analysis files (path, beat grid, waveforms), included by fastcore.cpp.
 
+// Boothbridge : native core, ANLZ0000.DAT and .EXT writer (what anlz.py builds)
 // Included by fastcore.cpp. Big endian everywhere, section order from a rekordbox 6 export.
 
 namespace {
@@ -62,15 +63,32 @@ Out mono(const Wave& w) {
     return o;
 }
 
+// a preview height between its floor and its ceiling, as np.clip(np.rint(...)) gives it
+inline uint8_t clamped(float v, float low, float high) {
+    float r = rint32(v);
+    if (r < low) r = low;
+    if (r > high) r = high;
+    return uint8_t(r);
+}
+
+// PWAV heights run 2 to 25 and PWV2 1 to 15 in rekordbox's files, a 0 column makes a Nexus
+// player drop the preview (rbxport docs, Waveforms, issue #278)
 Out pwav(const Wave& w) {
-    Out head; be32(head, uint32_t(w.n)); be32(head, 0x10000);
-    return section(HS("PWAV"), head, mono(w));
+    Out head, data(size_t(w.n));
+    be32(head, uint32_t(w.n)); be32(head, 0x10000);
+    for (int64_t i = 0; i < w.n; i++) {
+        float top = top_of(w, i);
+        float ratio = top > 0.01f ? w.high[i] / top : 1.0f;
+        uint32_t h = clamped(25.0f * top, 2.0f, 25.0f), wh = uint8_t(rint32(7.0f * ratio));
+        data[size_t(i)] = uint8_t((wh << 5) | h);
+    }
+    return section(HS("PWAV"), head, data);
 }
 
 Out pwv2(const Wave& w) {
     Out head, data(size_t(w.n));
     be32(head, uint32_t(w.n)); be32(head, 0x10000);
-    for (int64_t i = 0; i < w.n; i++) data[size_t(i)] = uint8_t(rint32(15.0f * top_of(w, i)));
+    for (int64_t i = 0; i < w.n; i++) data[size_t(i)] = clamped(15.0f * top_of(w, i), 1.0f, 15.0f);
     return section(HS("PWV2"), head, data);
 }
 

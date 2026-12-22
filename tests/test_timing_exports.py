@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.1.0
+# Version du fichier : 1.2.0
 # Fonction du fichier : Checks that timing exports carry the right positions, with empty audio and mocked analysis.
 
 import struct
@@ -18,6 +18,8 @@ from djapp.model import LOOP, Cue, Node, Track
 from djapp.sources import nml as nml_reader
 from djapp.sources import project
 from djapp.sources import rbxml as rbxml_reader
+
+from tests import anlz_parts as parts
 
 
 # ----------------------------------------------------------
@@ -83,7 +85,7 @@ class TimingExportTests(unittest.TestCase):
         self.assert_timing(rbxml_reader.load(rbxml.export(self.nodes, self.tmp.name).path)[0].tracks[0])
 
     def test_cdj_grid_phase_and_fractional_tempo_do_not_accumulate_rounding(self):
-        data = anlz.pqtz(self.track)
+        data = parts.pqtz(self.track)
         count = struct.unpack_from(">I", data, 20)[0]
         beats = [struct.unpack_from(">HHI", data, 24 + i * 8) for i in range(count)]
         step = 60000 / self.track.bpm
@@ -93,12 +95,11 @@ class TimingExportTests(unittest.TestCase):
             self.assertEqual(bar, (i - back) % 4 + 1)
             self.assertLessEqual(abs(ms - (self.track.grid + (i - back) * step)), 0.5)
 
-    def test_cleared_grid_is_not_recreated_by_python_or_native_cdj_writer(self):
+    def test_cleared_grid_is_not_recreated_by_the_cdj_writer(self):
         self.track.grid = None
-        self.assertEqual(anlz.beats(self.track), [])
-        self.assertEqual(struct.unpack_from(">I", anlz.pqtz(self.track), 20)[0], 0)
-        with patch.object(native, "available", return_value=True), \
-                patch.object(native, "anlz_build", return_value=(b"dat", b"ext")) as build:
+        self.assertEqual(parts.beats(self.track), [])
+        self.assertEqual(struct.unpack_from(">I", parts.pqtz(self.track), 20)[0], 0)
+        with patch.object(native, "anlz_build", return_value=(b"dat", b"ext")) as build:
             self.assertEqual(anlz.build(self.track, "/Contents/track.wav", EmptyAudio()), (b"dat", b"ext"))
             self.assertEqual(build.call_args.args[1], 0)
 
@@ -113,7 +114,7 @@ class TimingExportTests(unittest.TestCase):
     def test_cdj_reports_unrepresentable_tempo_before_native_call(self):
         self.track.bpm = 1000
         with self.assertRaisesRegex(ValueError, "655.35"):
-            anlz.pqtz(self.track)
+            parts.pqtz(self.track)
         with patch.object(native, "anlz_build") as build:
             with self.assertRaisesRegex(ValueError, "655.35"):
                 anlz.build(self.track, "/Contents/track.wav", EmptyAudio())

@@ -1,7 +1,7 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.1.0
-# Fonction du fichier : Checksum manifest of every file an export writes, plus atomic writes and retrying file replacement.
+# Version du fichier : 1.2.0
+# Fonction du fichier : Records paths, sizes and SHA-256 sums of every file an export writes, and verifies them by reading the drive back.
 
 # paths, sizes, modification times and SHA-256 of every file an export writes.
 # Hashes are collected during writes, and reused only for audio left in place. Verification
@@ -213,6 +213,8 @@ def same_stat(entry: dict, st: os.stat_result) -> bool:
         and abs(entry.get("mtime", 0) - int(st.st_mtime)) <= 2
     )
 
+# reading
+
 # ----------------------------------------------------------------
 # whole manifest, {} when absent, ValueError when damaged
 def read(base: str) -> dict:
@@ -254,10 +256,23 @@ class Manifest:
             self.old = read(base).get("files", {})
         except (OSError, ValueError):
             self.old = {}
+        # the list as it was, for an export that is refused before it writes anything
+        self.raw = b""
+        if self.old:
+            try:
+                with open(os.path.join(base, NAME), "rb") as f:
+                    self.raw = f.read()
+            except OSError:
+                pass
         try:
             os.remove(os.path.join(base, NAME))
         except OSError:
             pass
+
+    # the export stopped before it changed a file: the list of the last one is still true
+    def restore(self):
+        if self.raw:
+            write_atomic(os.path.join(self.base, NAME), self.raw)
 
     def rel(self, path: str) -> str:
         return os.path.relpath(path, self.base).replace("\\", "/")
@@ -295,8 +310,20 @@ class Manifest:
                 "sha256": sha,
             }
 
+    # a file listed on the way that is not there at the end of the export
+    def drop(self, path: str):
+        rel = self.rel(path)
+        with self.lock:
+            self.files.pop(rel, None)
+        self.carried.discard(rel)
+
     def save(self) -> str:
         files = dict(sorted(self.files.items()))
+        # attention -> bug = an export that wrote nothing (no file found, cancelled before the database) replaced the
+        # list of the last export, still true, by an empty one
+        if not files and self.raw:
+            self.restore()
+            return os.path.join(self.base, NAME)
         data = {
             "format": FORMAT,
             "program": f"{APP_NAME} {VERSION}",
@@ -380,11 +407,11 @@ def file_category(rel: str) -> str:
         return "Audio"
     if parts[:2] == ["pioneer", "artwork"]:
         return "Artwork"
+    if player_mutable(rel):
+        return "Pioneer database / analysis"
     # the settings the players read (MYSETTING.DAT and the others), written beside the database
     if parts[0] == "pioneer" and len(parts) == 2 and parts[1] in SETTINGS_FILES:
         return "Preference files"
-    if player_mutable(rel):
-        return "Pioneer database / analysis"
     return "Other files"
 
 # the order the files are read back in, and what the message calls each kind
@@ -409,9 +436,8 @@ def player_mutable(rel: str) -> bool:
     )
 
 # ----------------------------------------------------------------
-# Standalone checks read every listed file, so they can tell possible player changes apart.
-# A changed file that a player may rewrite is not certified healthy: its checksum cannot say who changed it.
-# Immediate export verification stays strict, except for the lenient files (the export left them as they were, their hash is that of the export before).
+# A changed file that a player may rewrite is not certified healthy: its checksum cannot establish who changed it.
+# Immediate export verification stays strict, except for the files in lenient: the export left those as they were, and their hash is the one of the export before.
 def verify(
     base: str,
     progress=None,
@@ -443,7 +469,7 @@ def verify(
     phase = getattr(progress, "phase", None)
     if phase:
         phase("verify")
-    for rel, e in files.items():
+    for i, (rel, e) in enumerate(files.items()):
         category = file_category(rel)
         seen[category] = seen.get(category, 0) + 1
         res.category_totals[category] = res.category_totals.get(category, 0) + 1

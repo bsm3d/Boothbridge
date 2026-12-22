@@ -1,7 +1,10 @@
 // Boothbridge
 // © Benoit Saint-Moulin - 2026
-// Version du fichier : 1.1.0
-// Fonction du fichier : C++ builder for export.pdb table rows, including UTF-8 to UTF-16 conversion, included by fastcore.cpp.
+// Version du fichier : 1.2.0
+// Fonction du fichier : Native C++ builder for export.pdb table rows, with UTF-8 to UTF-16 conversion, included by fastcore.cpp.
+
+// Boothbridge : native core, export.pdb rows (what pdbwrite.py builds)
+// Included by fastcore.cpp, after build_file.
 
 namespace {
 
@@ -153,11 +156,30 @@ struct TbEntry {
 
 }
 
-// The whole export.pdb from flat track and playlist arrays. Strings are UTF-8 slices of blob. today is the date string, stat the 20 static pages or null.
-// Returns the size, 0 when a row does not fit in a page, -1 when a value is out of range or a string cannot be written.
+// A row of a fixed part followed by one string, written as the rows of the file are: the fixed part is copied, the string follows
+// (long ones on a 4 byte boundary) and the row ends on one. Returns the size, written to out when cap is big enough,
+// -1 when the text is not UTF-8 or too long.
+BB_API int64_t bb_string_row(const uint8_t* fixed, uint32_t nfixed, const char* text, uint32_t ntext, uint8_t* out, int64_t cap) {
+    try {
+        RowB row(nfixed);
+        if (nfixed) std::memcpy(row.buf.data(), fixed, nfixed);
+        row.put(text, ntext);
+        Bytes done = row.done();
+        if (out && cap >= int64_t(done.size())) std::memcpy(out, done.data(), done.size());
+        return int64_t(done.size());
+    } catch (...) {
+        return -1;
+    }
+}
+
+// Whole export.pdb from flat track and playlist arrays. Strings are UTF-8 slices of blob, today is the date string.
+// hist / plays: play history kept from the key, a list as a node (id and name only), an entry as three u32 in row order (track id, list id, place).
+// stat: the 20 static pages or null. Returns the size, 0 when a row does not fit in a page, -1 when a value is out of range or a string cannot be written.
 BB_API int64_t bb_pdb_write(const TbTrack* tr, uint32_t ntr, const char* blob, const char* today,
                             uint32_t today_len, const TbNode* nodes, uint32_t nnodes,
                             const TbEntry* entries, uint32_t nentries,
+                            const TbNode* hist, uint32_t nhist,
+                            const TbEntry* plays, uint32_t nplays,
                             const uint8_t* const* stat, uint8_t* out, int64_t cap) {
     try {
         auto str = [&](uint32_t off, uint32_t len) { return std::string(blob + off, len); };
@@ -197,10 +219,11 @@ BB_API int64_t bb_pdb_write(const TbTrack* tr, uint32_t ntr, const char* blob, c
             r.w8(0x58, t.color); r.w8(0x59, t.rating < 5 ? t.rating : 5);
             r.w16(0x5a, t.ftype); r.w16(0x5c, 3);
 
+            // slot 15 is the DATE ADDED of the players, slot 10 the file date: both get the added date
             std::string added = S(S_ADDED);
             if (added.empty()) added = today_s;
             std::string strs[21] = {"", "", HS("2"), HS("2"), "", "", HS("ON"), HS("ON"), "", "", added, "", "", "",
-                                    S(S_ANLZ), today_s, S(S_COMMENT), S(S_TITLE), "", S(S_BASE), S(S_PATH)};
+                                    S(S_ANLZ), added, S(S_COMMENT), S(S_TITLE), "", S(S_BASE), S(S_PATH)};
             for (int i = 0; i < 21; i++) {
                 uint32_t pos = r.put(strs[i].data(), uint32_t(strs[i].size()));
                 if (pos > 0xFFFF) throw Failure();
@@ -262,16 +285,26 @@ BB_API int64_t bb_pdb_write(const TbTrack* tr, uint32_t ntr, const char* blob, c
             put32(b.data(), 8, entries[i].me);
             entry_rows.push_back(b);
         }
+        // play history: a list is a genre shaped row, an entry three u32
+        std::vector<Bytes> hist_rows, play_rows;
+        for (uint32_t i = 0; i < nhist; i++) hist_rows.push_back(id_name(hist[i].id, str(hist[i].off, hist[i].len)));
+        for (uint32_t i = 0; i < nplays; i++) {
+            Bytes b(12, 0);
+            put32(b.data(), 0, plays[i].pos);
+            put32(b.data(), 4, plays[i].tid);
+            put32(b.data(), 8, plays[i].me);
+            play_rows.push_back(b);
+        }
 
         // kinds: TRACKS 0, GENRES 1, ARTISTS 2, ALBUMS 3, LABELS 4, KEYS 5, COLORS 6,
-        // PL_TREE 7, PL_ENTRIES 8, ARTWORK 13
+        // PL_TREE 7, PL_ENTRIES 8, PLAYED_LISTS 11, PLAYED_ENTRIES 12, ARTWORK 13
         std::vector<Source> src(N_TABLES);
         auto add = [&](int kind, const std::vector<Bytes>& rows) {
             for (const Bytes& b : rows) src[kind].rows.push_back({b.data(), uint32_t(b.size())});
         };
         add(0, track_rows); add(1, genre_rows); add(2, artist_rows); add(3, album_rows);
         add(4, label_rows); add(5, key_rows); add(6, color_rows); add(7, tree_rows);
-        add(8, entry_rows); add(13, art_rows);
+        add(8, entry_rows); add(11, hist_rows); add(12, play_rows); add(13, art_rows);
         src[0].shifted = src[2].shifted = src[3].shifted = true;
         for (int t = 0; t < N_TABLES; t++) src[t].stat = stat[t];
         return build_file(src, out, cap);

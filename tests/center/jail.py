@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.1.0
+# Version du fichier : 1.2.0
 # Fonction du fichier : Audit hook that keeps a test process inside its temporary folder and blocks outside writes, listings and network use.
 
 # An audit hook sees every Python level file write, directory listing, process start and network call, whatever code makes it.

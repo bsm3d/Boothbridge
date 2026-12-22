@@ -13,6 +13,11 @@ build/
 Build_Public/
 dist/
 
+# the native core, built by compile_core.py --native
+fastcore.dll
+libfastcore.so
+libfastcore.dylib
+
 # audio and full keys stay local (copyrighted music)
 *.mp3
 *.aif

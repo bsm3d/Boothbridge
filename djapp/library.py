@@ -1,7 +1,7 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.1.0
-# Fonction du fichier : Read-only music library scan and exact-file duplicate detection by size and SHA-256.
+# Version du fichier : 1.2.0
+# Fonction du fichier : Read-only scans of a music folder and exact-file duplicate detection by hash, with cancel support.
 
 from __future__ import annotations
 
@@ -87,9 +87,38 @@ def scan(root: str, progress=None, cancel=None) -> LibraryScan:
 
 
 # ----------------------------------------------------------
-# equal size and SHA-256 identifies exact file copies, not different encodings.
-#
-# Empty files, hardlinks and aliases of one file are not copies of each other
+# Equal size and SHA-256 identify exact file copies, not different encodings. Empty files, hardlinks and aliases of one file are not copies of each other.
+# A dropped or picked file is one track, a folder is scanned like the music folder, anything else is left out. A track is listed once whatever its path spelling.
+def collect(paths: list[str], progress=None, cancel=None) -> LibraryScan:
+    result = LibraryScan()
+    seen = set()
+    for path in paths:
+        check_cancel(cancel)
+        path = os.path.abspath(path)
+        found: list[Track] = []
+        if os.path.isdir(path):
+            try:
+                scanned = scan(path, progress, cancel)
+            except FileNotFoundError as error:
+                result.errors.append(str(error))
+                continue
+            result.errors += scanned.errors
+            found = scanned.tracks
+        elif os.path.isfile(path) and is_audio(os.path.basename(path)) and not is_link(path):
+            try:
+                with open(path, "rb"):
+                    pass
+                found = [make_track(path)]
+            except OSError as error:
+                result.errors.append(f"{path}: {error}")
+        for track in found:
+            key = os.path.normcase(os.path.normpath(track.path))
+            if key not in seen:
+                seen.add(key)
+                result.tracks.append(track)
+    return result
+
+
 def duplicates(paths: list[str], progress=None, cancel=None) -> DuplicateScan:
     result = DuplicateScan()
     sizes: dict[int, list[str]] = {}
