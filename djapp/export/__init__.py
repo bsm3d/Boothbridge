@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.2.0
+# Version du fichier : 1.3.0
 # Fonction du fichier : Registry of the export writers by format name, plus the entry points to read and merge the CDJ key contents.
 
 from __future__ import annotations
@@ -12,6 +12,7 @@ import sys
 from ..model import Node
 from . import manifest
 from .files import NoRoom, Report
+from ..i18n import tr
 
 # the writer of each format: module of this package and the function that does the export
 WRITERS = {
@@ -189,7 +190,7 @@ def remove(
         ),
         True,
     )
-    say(98, "Deleting the files of the tracks that left the key...")
+    say(98, tr("Deleting the files of the tracks that left the key..."))
     rep.removed = plan.removed
     rep.deleted, rep.freed, rep.undeleted = removal.delete_files(
         plan.data.root, plan.orphans, old.anlz

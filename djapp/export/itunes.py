@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.2.0
+# Version du fichier : 1.3.0
 # Fonction du fichier : iTunes XML export writing a Library.xml property list that Apple Music and iTunes can import.
 
 # A property list written by plistlib: header, Tracks keyed by track id, Playlists as a
@@ -21,6 +21,7 @@ from .common import clean, copy_tracks, start, where
 from .files import Report, keep_original
 from .fit import fit, text
 from .manifest import Cancelled, Manifest, sha256_bytes, write_atomic
+from ..i18n import tr
 
 NAME = "Library.xml"
 APPLICATION_VERSION = "12.13.2.3"
@@ -175,7 +176,7 @@ def export(
             out,
             rep,
             verify,
-            lambda i, n, info="": cb(90 * i // n, f"Copying audio files {i}/{n} {info}".strip()),
+            lambda i, n, info="": cb(90 * i // n, tr("Copying audio files {i}/{n} {info}", i=i, n=n, info=info).strip()),
             cancel,
             man,
         )
@@ -220,5 +221,5 @@ def export(
     if man:
         man.add(rep.path, sha256_bytes(data))
     count = sum(1 for _ in playlists(nodes))
-    cb(100, f"{len(tracks)} tracks written in {count} playlists")
+    cb(100, tr("{n} tracks written in {count} playlists", n=len(tracks), count=count))
     return rep

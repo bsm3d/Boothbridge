@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.2.0
+# Version du fichier : 1.3.0
 # Fonction du fichier : Qt panel for creating, restoring and verifying ZIP backups, with a disk-transfer animation.
 
 from PySide6.QtCore import Qt, QTimer
@@ -141,14 +141,20 @@ class BackupPanel(QDialog):
         self.animation.set_running(False)
         self.set_busy(False)
 
+    # attention -> bug = closing the panel cancelled whatever job was running: an export started before the panel was
+    # opened, or the load of the project just restored. Only a backup job is the panel's to cancel
+    def mine(self) -> bool:
+        job = self.owner.job
+        return job is not None and job.fn in (backup.create, backup.verify, backup.restore)
+
     def reject(self):
-        if self.owner.job is not None:
+        if self.mine():
             self.owner.cancel()
             return
         super().reject()
 
     def closeEvent(self, event):
-        if self.owner.job is not None:
+        if self.mine():
             self.owner.cancel()
             event.ignore()
         else:

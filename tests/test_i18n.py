@@ -1,16 +1,18 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.2.0
+# Version du fichier : 1.3.0
 # Fonction du fichier : Checks the translation mechanics: English and French, English as the source, and how the language is chosen.
 
 import os
 import sys
+import tempfile
 import unittest
 from unittest.mock import patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from djapp import i18n, lang, settings
+from djapp import i18n, lang, library, settings, sources
+from djapp.export import manifest
 
 from tests import APP_ROOT
 
@@ -50,6 +52,25 @@ class MechanicsTests(unittest.TestCase):
         self.assertEqual(i18n.trn(1, "{n} track", "{n} tracks"), "1 track")
         self.assertEqual(i18n.trn(0, "{n} track", "{n} tracks"), "0 tracks")
         self.assertEqual(i18n.trn(5, "{n} track", "{n} tracks"), "5 tracks")
+
+    def test_the_texts_of_the_long_tasks_follow_the_language(self):
+        with tempfile.TemporaryDirectory() as folder:
+            notes = os.path.join(folder, "notes.txt")
+            with open(notes, "w", encoding="utf-8") as f:
+                f.write("nothing to read")
+            for code, tracks, word in (
+                ("fr", "0 morceaux", "fichiers audio"),
+                ("en", "0 tracks", "audio files"),
+            ):
+                i18n.set_language(code)
+                said = []
+                library.scan(folder, lambda _pct, text, said=said: said.append(text))
+                self.assertEqual(said[-1], tracks)
+                with self.assertRaises(ValueError) as refused:
+                    sources.load(notes)
+                # the errors that readers and writers raise stay in English, on purpose
+                self.assertEqual(str(refused.exception), "notes.txt is not a collection, a project or a playlist file.")
+                self.assertEqual(manifest.word("Audio"), word)
 
     def test_an_unknown_language_is_english(self):
         i18n.set_language("xx")

@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.2.0
+# Version du fichier : 1.3.0
 # Fonction du fichier : Sandbox for the monkey driver: one world per run, with patches that answer dialogs and block dangerous actions.
 
 from __future__ import annotations
@@ -129,10 +129,11 @@ class World:
 
     def start(self):
         from djapp import settings
-        from djapp.ui import theme
+        from djapp.ui import sweep, theme
         from djapp.ui.dialogs import LogWindow
         from djapp.ui.main_window import MainWindow
         app = QApplication.instance() or QApplication(sys.argv[:1])
+        sweep.start()
         app.setStyleSheet(theme.STYLE)
         self.col = synth.build(self.root, self.seed)
         settings.CONFIG = self.root.parent / "settings" / f"djapp-{World.count}.json"

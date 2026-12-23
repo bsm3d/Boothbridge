@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.2.0
+# Version du fichier : 1.3.0
 # Fonction du fichier : User settings stored as JSON in the data folder, with the data folder lookup, cache location and migration.
 
 from __future__ import annotations
@@ -272,6 +272,7 @@ def load() -> dict:
         pass
     except (OSError, ValueError, RecursionError) as e:
         log.warning("settings unreadable, defaults used: %s", e)
+        keep_unreadable()
     if cfg["language"] not in LANGUAGE_CODES:
         cfg["language"] = ""
     # a hand edited file: every value keeps the type of its default, else the default
@@ -293,14 +294,24 @@ def load() -> dict:
     return cfg
 
 # --------------------------------------------------------
+# attention -> bug = the file was renamed into place before its data was on the disk: a power cut right after a save could
+# leave it empty, the next start then used the defaults and the next save wrote them over the folders and the preferences.
+# write_atomic waits for the disk before the name changes
 def save(cfg: dict):
-    tmp = CONFIG.with_suffix(".tmp")
+    from .export.manifest import write_atomic
+
     try:
-        with open(tmp, "w", encoding="utf-8") as f:
-            json.dump(cfg, f, indent=2, ensure_ascii=False)
-        os.replace(tmp, CONFIG)
+        write_atomic(str(CONFIG), json.dumps(cfg, indent=2, ensure_ascii=False).encode("utf-8"))
     except (OSError, UnicodeError) as e:
         log.error("cannot save settings: %s", e)
+
+# a settings file that does not read is set aside before the next save writes the defaults over it: a slip in a hand edit
+# can then be mended. One file, the last one
+def keep_unreadable():
+    try:
+        shutil.copyfile(CONFIG, CONFIG.with_suffix(".unreadable.json"))
+    except OSError as e:
+        log.warning("the unreadable settings could not be set aside: %s", e)
 
 # --------------------------------------------------------
 def default_collection() -> str:

@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.2.0
+# Version du fichier : 1.3.0
 # Fonction du fichier : Entry point of the test center, which opens its window or runs the same sessions headless.
 
 # Sans argument, ouvre la fenêtre. Avec --monkey, --memory ou --random, la même séance tourne sans fenêtre (voir tests/center/cli.py).
@@ -94,6 +94,9 @@ def available_suites() -> list[tuple[str, str]]:
         "test_review_tags": "Relecture indépendante : tags MP4, WAV, sauvegarde, Engine",
         "test_review_v1": "Relecture sceptique avant la 1.0.0 : réglages, ligne de commande, chemins, tags",
         "test_review_final": "Relecture avant livraison : pochette, écriture, iTunes, Engine, aide",
+        "test_review_sources": "Relecture, imports et projet : réparation, fichiers retrouvés, VirtualDJ, Engine, Mixxx, réglages",
+        "test_review_analysis": "Relecture, analyse et tags : fréquence lue dans le fichier, tempo entier vérifié, dossier illisible, FLAC derrière un ID3",
+        "test_review_export": "Relecture, export : pochette abîmée, noms longs, un fichier une ligne, audio illisible",
         "test_itunes": "Lecture de Library.xml (iTunes, Music)",
         "test_tree": "Arbre des sources : rien du passé, rien de personnel, renommage",
         "test_keyboard": "Raccourcis et navigation clavier",
@@ -165,6 +168,7 @@ def available_suites() -> list[tuple[str, str]]:
         "test_untrusted_inputs": "Entrées non fiables",
         "test_usage_dialog": "Aide intégrée : sommaire, recherche, texte",
         "test_xml_memory": "Lecteurs XML : lecture en flux, plafonds de mémoire",
+        "test_sweep": "Ramasse-miettes de Python sur le thread de l'interface",
         "test_waveform": "Calcul et cache des waveforms",
         "test_zoomwave": "Waveform zoomée",
     }

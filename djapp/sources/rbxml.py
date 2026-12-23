@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.2.0
+# Version du fichier : 1.3.0
 # Fonction du fichier : Reader for rekordbox XML (DJ_PLAYLISTS) collections: tracks, cues, colours and the playlist tree.
 
 from __future__ import annotations
@@ -13,6 +13,7 @@ import defusedxml.ElementTree as ET
 from .. import keys
 from ..model import CUE, FADE_IN, FADE_OUT, LOAD, LOOP, Cue, Node, Track, playlists, unique_tracks
 from ..mp3time import to_audio
+from ..i18n import tr
 from . import (
     MAX_CUES,
     MAX_NODES,
@@ -50,12 +51,22 @@ def host_path(host: str, p: str) -> str:
         return p
     return "/" + host + p if len(host) == 2 and host[1] == ":" else "//" + host + p
 
+# what urlparse cut off a file URL as parameters, a query or a fragment, back on the path: a file name may hold a bare ; ? or #
+# attention -> bug = file://localhost/C:/Music/Track #1.mp3 from another tool lost "#1.mp3" and the track came out missing
+def url_path(u) -> str:
+    return (
+        u.path
+        + (";" + u.params if u.params else "")
+        + ("?" + u.query if u.query else "")
+        + ("#" + u.fragment if u.fragment else "")
+    )
+
 def url_to_path(loc: str) -> str:
     if not loc.startswith("file:"):
         return loc
     try:
         u = urlparse(loc)
-        p = unquote(u.path)
+        p = unquote(url_path(u))
     except ValueError:  # file://[::1/x is not an address, and one bad track does not make a bad collection
         return loc
     p = host_path(unquote(u.netloc), p)
@@ -139,8 +150,8 @@ def read_nodes(
         # KeyType 1 means the playlist references tracks by Location instead of TrackID
         ref = by_loc if n.get("KeyType") == "1" else by_id
         node = Node("playlist", name)
-        for tr in keyed.get(n, ()):
-            t = tr if isinstance(tr, Track) else ref.get(tr)
+        for key in keyed.get(n, ()):
+            t = key if isinstance(key, Track) else ref.get(key)
             if t is not None:
                 node.tracks.append(t)
         if node.tracks:
@@ -164,7 +175,7 @@ def load(
     ready = False
 
     def tick(fraction: float):
-        cb(10 + int(80 * fraction), f"Reading {len(by_id)} tracks")
+        cb(10 + int(80 * fraction), tr("Reading {n} tracks", n=len(by_id)))
 
     with Stream(path, None, tick) as s:
         for event, el in s:
@@ -212,5 +223,5 @@ def load(
         nodes.append(Node("playlist", "All tracks", tracks=list(by_id.values())))
     for t in unique_tracks(nodes):
         to_audio(t)
-    cb(100, f"{len(by_id)} tracks")
+    cb(100, tr("{n} tracks", n=len(by_id)))
     return nodes

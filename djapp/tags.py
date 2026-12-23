@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.2.0
+# Version du fichier : 1.3.0
 # Fonction du fichier : Reads artwork, comments and stream information from audio files that the collection does not provide.
 
 # artwork and DJ objects read from ID3v2, FLAC and MP4 containers.
@@ -12,7 +12,9 @@ import logging
 import os
 import struct
 
+from . import mp4
 from .model import Track
+from .mp3time import lead_samples
 from .tagfile import ogg_comments
 
 # Bound embedded objects before allocating from an untrusted size field.
@@ -25,19 +27,58 @@ try:
 except ImportError:
     soundfile = None
 
-# duration and sample rate when the source had none (M3U, some XML)
-def fill(t: Track):
-    if soundfile is None or (t.duration and t.samplerate):
-        return
+# The sample rate written in the header of the file, 0 when it cannot be read. Nothing is decoded: the first frame of an
+# MP3 (libsndfile would read the whole file), the sound track of an MP4 (libsndfile does not open one), libsndfile for
+# the rest. isfile also refuses the Windows device names
+def rate(path: str) -> int:
+    ext = os.path.splitext(path)[1].lower()
+    if not os.path.isfile(path):
+        return 0
     try:
-        i = soundfile.info(t.path)
-    except (OSError, RuntimeError, ValueError) as e:
-        log.debug("soundfile %s: %s", t.path, e)
+        if ext == ".mp3":
+            return lead_samples(path)[1]
+        if ext in mp4.EXT:
+            track = mp4.sound_of(path)
+            return track.rate if track else 0
+        if soundfile is not None:
+            return int(soundfile.info(path).samplerate)
+    except (OSError, RuntimeError, ValueError, IndexError, struct.error) as e:
+        log.debug("rate %s: %s", path, e)
+    return 0
+
+# duration and sample rate when the source had none (M3U, some XML; a Traktor collection gives no rate)
+def fill(t: Track):
+    if t.duration and t.samplerate:
         return
-    t.duration = t.duration or i.duration
-    t.samplerate = i.samplerate or t.samplerate
-    if not t.bitrate and i.duration:
-        t.bitrate = round(os.path.getsize(t.path) * 8 / i.duration / 1000)
+    # the rate alone is in the header
+    if t.duration:
+        t.samplerate = rate(t.path)
+        return
+    if t.path.lower().endswith(mp4.EXT):
+        t.duration = mp4_length(t.path)
+    elif soundfile is not None:
+        try:
+            i = soundfile.info(t.path)
+        except (OSError, RuntimeError, ValueError) as e:
+            log.debug("soundfile %s: %s", t.path, e)
+        else:
+            t.duration = i.duration
+            t.samplerate = i.samplerate or t.samplerate
+    if t.duration and not t.bitrate:
+        t.bitrate = round(os.path.getsize(t.path) * 8 / t.duration / 1000)
+    if not t.samplerate:
+        t.samplerate = rate(t.path)
+
+# seconds of an MP4, 0 when it cannot be read: libsndfile does not open one
+def mp4_length(path: str) -> float:
+    if not os.path.isfile(path):
+        return 0.0
+    try:
+        with open(path, "rb") as f:
+            return mp4.length(mp4.moov(f) or b"")
+    except (OSError, IndexError, struct.error) as e:
+        log.debug("length %s: %s", path, e)
+        return 0.0
 
 # ----------------------------------------------------------------
 # ID3 (mp3, and the ID3 chunk of aiff / wav)
@@ -149,7 +190,14 @@ def id3_geob(tag: bytes, desc: str) -> bytes | None:
 # FLAC
 # --------------------------------------------------
 
+# attention -> bug = a FLAC behind an ID3v2 tag (old taggers write one) gave no tag and no artwork, while every
+# decoder plays it: the tag in front is stepped over
 def flac_blocks(f):
+    head = f.read(10)
+    start = 0
+    if len(head) == 10 and head[:3] == b"ID3":
+        start = 10 + syncsafe(head[6:10]) + (10 if head[3] == 4 and head[5] & 0x10 else 0)
+    f.seek(start)
     if f.read(4) != b"fLaC":
         return
     while True:
@@ -193,119 +241,9 @@ def flac_comments(f) -> dict[str, str]:
             p += 4 + ln
     return out
 
-# ------------------------------------------------------------------------
-# MP4
-# ----------------------------------------------------------------------
-
-# ----------------------------------------
-# the moov atom only, an m4a can weigh hundreds of MB
-def mp4_moov(f) -> bytes | None:
-    f.seek(0, 2)
-    end, p = f.tell(), 0
-    while p + 8 <= end:
-        f.seek(p)
-        head = f.read(16)
-        size, name = struct.unpack_from(">I4s", head, 0)
-        hl = 8
-        if size == 1 and len(head) == 16:
-            size, hl = struct.unpack_from(">Q", head, 8)[0], 16
-        elif size == 0:
-            size = end - p
-        if size < hl:
-            return None
-        if name == b"moov":
-            if size - hl > MAX_TAG:
-                return None
-            f.seek(p + hl)
-            return f.read(size - hl)
-        p += size
-    return None
-
-# ----------------------------------------------------------------
-def mp4_atoms(data: bytes, start: int, end: int):
-    p = start
-    while p + 8 <= end:
-        size, name = struct.unpack_from(">I4s", data, p)
-        hl = 8
-        if size == 1:
-            size, hl = struct.unpack_from(">Q", data, p + 8)[0], 16
-        elif size == 0:
-            size = end - p
-        if size < hl:
-            return
-        yield name, p + hl, min(p + size, end)
-        p += size
-
-# --------------------------------------------------------------
-def mp4_find(data: bytes, path: list[bytes], start: int, end: int):
-    for name, a, b in mp4_atoms(data, start, end):
-        if name == path[0]:
-            if len(path) == 1:
-                return a, b
-            # meta carries 4 bytes of version and flags before its children
-            return mp4_find(data, path[1:], a + 4 if name == b"meta" else a, b)
-    return None
-
-# ----------------------------------------
-def mp4_picture(f) -> bytes | None:
-    data = mp4_moov(f)
-    if data is None:
-        return None
-    hit = mp4_find(data, [b"udta", b"meta", b"ilst", b"covr", b"data"], 0, len(data))
-    return data[hit[0] + 8 : hit[1]] if hit else None
-
-MP4_TEXT = {
-    b"\xa9nam": "title",
-    b"\xa9ART": "artist",
-    b"\xa9alb": "album",
-    b"\xa9gen": "genre",
-    b"\xa9day": "year",
-    b"\xa9cmt": "comment",
-    b"aART": "album_artist",
-    b"\xa9wrt": "composer",
-}
-
-def mp4_tags(f) -> dict[str, str]:
-    data = mp4_moov(f)
-    hit = mp4_find(data, [b"udta", b"meta", b"ilst"], 0, len(data)) if data else None
-    out: dict[str, str] = {}
-    custom = {}
-    if not hit:
-        return out
-    for name, a, b in mp4_atoms(data, hit[0], hit[1]):
-        d = mp4_find(data, [b"data"], a, b)
-        if d is None or d[1] - d[0] < 8:
-            continue
-        val = data[d[0] + 8 : d[1]]
-        if name in MP4_TEXT:
-            out[MP4_TEXT[name]] = val.decode("utf-8", "replace")
-        elif name == b"tmpo" and len(val) >= 2:
-            out["bpm"] = str(struct.unpack_from(">H", val)[0])
-        elif name == b"trkn" and len(val) >= 4:
-            out["track_no"] = str(struct.unpack_from(">H", val, 2)[0])
-        elif name == b"disk" and len(val) >= 4:
-            out["disc_no"] = str(struct.unpack_from(">H", val, 2)[0])
-        elif name == b"----":
-            label = mp4_find(data, [b"name"], a, b)
-            if label:
-                text = data[label[0] + 4 : label[1]].decode("utf-8", "replace").lower()
-                field = {
-                    "initialkey": "key",
-                    "key": "key",
-                    "bpm": "bpm",
-                    "label": "label",
-                    "remixer": "remixer",
-                }.get(text)
-                if field:
-                    custom[field] = val.decode("utf-8", "replace")
-    out.update(custom)
-    return out
-
 # ----------------------------------------------------------------
 # entry points
 # ----------------------------------------------------------------
-
-MP4 = (".m4a", ".mp4", ".aac", ".alac")
 
 # ----------------------------------------------------------------
 def artwork(path: str) -> bytes | None:
@@ -314,8 +252,8 @@ def artwork(path: str) -> bytes | None:
         with open(path, "rb") as f:
             if ext == ".flac":
                 return flac_picture(f)
-            if ext in MP4:
-                return mp4_picture(f)
+            if ext in mp4.EXT:
+                return mp4.picture(mp4.moov(f) or b"")
             tag = id3_block(f)
             return id3_picture(tag) if tag else None
     except (OSError, IndexError, struct.error) as e:
@@ -324,7 +262,7 @@ def artwork(path: str) -> bytes | None:
 
 # ----------------------------------------------------------------
 def geob(path: str, desc: str) -> bytes | None:
-    if os.path.splitext(path)[1].lower() in MP4 + (".flac", ".ogg"):
+    if os.path.splitext(path)[1].lower() in (".flac", ".ogg", *mp4.EXT):
         return None
     try:
         with open(path, "rb") as f:
@@ -438,8 +376,8 @@ def basic(path: str) -> dict[str, str]:
                     for k, v in flac_comments(f).items()
                     if k in VORBIS and v
                 }
-            if ext in MP4:
-                return {k: v for k, v in mp4_tags(f).items() if v}
+            if ext in mp4.EXT:
+                return mp4.tags(mp4.moov(f) or b"")
             tag = id3_block(f)
             return {k: v for k, v in id3_tags(tag).items() if v} if tag else {}
     except (OSError, IndexError, struct.error, ValueError) as e:

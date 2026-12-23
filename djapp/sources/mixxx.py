@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.2.0
+# Version du fichier : 1.3.0
 # Fonction du fichier : Reader for the Mixxx library database (mixxxdb.sqlite): tracks, cue points and playlists.
 
 from __future__ import annotations
@@ -10,6 +10,7 @@ import sqlite3
 from ..model import CUE, LOAD, LOOP, Cue, Node, Track
 from ..mp3time import from_mixxx
 from . import Progress, index_folder, num, position, relocate, sqlite_uri
+from ..i18n import tr
 
 # Mixxx cue types: 1 hotcue, 2 main cue, 4 loop, 5 jump, 6 intro, 7 outro
 # 0 invalid, 3 beat and 8 audible are internal markers
@@ -72,7 +73,11 @@ def read_cues(con: sqlite3.Connection, tracks: dict[int, Track]):
         # positions are interleaved stereo samples at the file rate
         per_ms = 2 * t.samplerate / 1000
         pos = position(r["position"])
-        if pos is None:
+        # attention -> bug = an intro or outro mark that has an end and no start (position -1, the end in length) became a
+        # cue 0.011 ms before the track on every analysed track. Its end is the place it marks, and nothing negative is kept
+        if r["type"] in (6, 7) and (pos is None or pos < 0):
+            pos = num(r["length"], None) or None
+        if pos is None or pos < 0:
             continue
         start = pos / per_ms
         length = num(r["length"]) / per_ms if r["type"] == 4 else 0.0
@@ -95,7 +100,7 @@ def load(
     con.row_factory = sqlite3.Row
     try:
         found = index_folder(music_root) if music_root else {}
-        cb(10, "Reading library...")
+        cb(10, tr("Reading library..."))
         tracks = {}
         for r in con.execute(_TRACKS):
             t = read_track(r)
@@ -138,5 +143,5 @@ def load(
             out.append(Node("playlist", "All tracks", tracks=list(tracks.values())))
     finally:
         con.close()
-    cb(100, f"{len(tracks)} tracks")
+    cb(100, tr("{n} tracks", n=len(tracks)))
     return out

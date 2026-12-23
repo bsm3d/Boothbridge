@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.2.0
+# Version du fichier : 1.3.0
 # Fonction du fichier : Tests for the defects found by the review of Engine, VirtualDJ, rekordbox XML, list exports and drives.
 
 import sys

@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.2.0
+# Version du fichier : 1.3.0
 # Fonction du fichier : Checks FAT32 volume label cleaning: invalid characters are replaced and long labels are truncated.
 
 import struct

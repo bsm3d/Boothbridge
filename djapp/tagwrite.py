@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.2.0
+# Version du fichier : 1.3.0
 # Fonction du fichier : Writes metadata to audio files: validates the values, keeps other tags and audio, then replaces the file atomically.
 
 from __future__ import annotations
@@ -16,6 +16,7 @@ from pathlib import Path
 from . import keys
 from .export.manifest import Cancelled
 from .tagfile import TagError, Tagged, open_tagged
+from .i18n import tr
 
 TEXT_FIELDS = (
     "title",
@@ -145,7 +146,7 @@ def write(path: str, values: dict[str, str], progress=None, cancel=None) -> Writ
                 check()
                 dst.write(block)
                 copied += len(block)
-                cb(min(60, copied * 60 // max(1, initial[0])), "Preparing audio copy")
+                cb(min(60, copied * 60 // max(1, initial[0])), tr("Preparing audio copy"))
             dst.flush()
             os.fsync(dst.fileno())
         check()
@@ -153,7 +154,7 @@ def write(path: str, values: dict[str, str], progress=None, cancel=None) -> Writ
         current = get_tags(audio, values)
         values = {f: v for f, v in values.items() if not same(f, current.get(f, ""), v)}
         if not values:
-            cb(100, "The file already holds these tags")
+            cb(100, tr("The file already holds these tags"))
             return WriteResult(
                 str(source),
                 str(backup) if backup.is_file() else "",
@@ -166,7 +167,7 @@ def write(path: str, values: dict[str, str], progress=None, cancel=None) -> Writ
             raise ValueError(
                 "Audio tags could not be verified; the original file was left unchanged"
             )
-        cb(75, "Tags verified; creating backup")
+        cb(75, tr("Tags verified; creating backup"))
         check()
         if backup.exists() or backup.is_symlink():
             if backup.is_symlink() or not backup.is_file():
@@ -191,7 +192,7 @@ def write(path: str, values: dict[str, str], progress=None, cancel=None) -> Writ
         shutil.copymode(source, temp)
         check()
         os.replace(temp, source)
-        cb(100, "Audio tags written")
+        cb(100, tr("Audio tags written"))
         return WriteResult(str(source), str(backup), source.stat().st_size)
     except TagError as e:
         raise ValueError(f"Cannot write tags to this audio file: {e}") from e

@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.2.0
+# Version du fichier : 1.3.0
 # Fonction du fichier : Records paths, sizes and SHA-256 sums of every file an export writes, and verifies them by reading the drive back.
 
 # paths, sizes, modification times and SHA-256 of every file an export writes.
@@ -19,6 +19,7 @@ from dataclasses import dataclass, field
 
 from .. import APP_NAME, VERSION
 from ..brand import CHECKSUMS_FILE
+from ..i18n import tr
 
 NAME = CHECKSUMS_FILE
 FORMAT = 1
@@ -423,6 +424,16 @@ WORDS = {
     "Preference files": "preference files",
     "Other files": "other files",
 }
+# the same words in the language of the interface, for the progress of the verification
+def word(category: str) -> str:
+    return {
+        "Audio": tr("audio files"),
+        "Artwork": tr("cover pictures"),
+        "Pioneer database / analysis": tr("database and analysis files"),
+        "Preference files": tr("preference files"),
+        "Other files": tr("other files"),
+    }[category]
+
 SETTINGS_FILES = frozenset(n.casefold() for n in ("MYSETTING.DAT", "MYSETTING2.DAT", "DJMMYSETTING.DAT", "DEVSETTING.DAT"))
 
 # ----------------------------------------
@@ -496,5 +507,5 @@ def verify(
         res.size = done
         dt = time.monotonic() - t0
         rate = f", {done / dt / 1e6:.0f} MB/s" if dt > 1 else ""
-        cb(100 * done // max(1, todo), f"Verifying {WORDS[category]} {seen[category]}/{per[category]}{rate}")
+        cb(100 * done // max(1, todo), tr("Verifying {what} {i}/{n}{rate}", what=word(category), i=seen[category], n=per[category], rate=rate))
     return res

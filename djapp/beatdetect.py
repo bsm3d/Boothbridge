@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.2.0
+# Version du fichier : 1.3.0
 # Fonction du fichier : Detects tempo and first beat of tracks without a beat grid, by autocorrelation of the onset curve.
 
 #
@@ -11,10 +11,13 @@ from __future__ import annotations
 
 import logging
 import math
+import os
+from concurrent.futures import FIRST_COMPLETED, ProcessPoolExecutor, wait
 from dataclasses import dataclass
 
 from . import native
 from .export.files import Cancelled
+from .i18n import tr
 
 log = logging.getLogger(__name__)
 
@@ -38,6 +41,8 @@ PHASE_BINS = 96
 REFINE_SPAN = 0.03  # candidate tempos around the autocorrelation peak, relative
 # BPM: an integer tempo wins when it explains the onsets almost as well
 INTEGER_TOLERANCE = 0.05
+# "almost as well": the share of the fold concentration of the measured tempo that the integer one must reach
+INTEGER_HOLDS = 0.9
 
 # Reliability: fold concentration alone never passed 0.3 on real music, so a correct tempo was refused. A real grid stands out from neighbouring tempos (prominence).
 # Every part of the track must give the same tempo (live bands drift 1 to 5 %). Thresholds from 132 tracks with a known tempo, 7 live recordings, 5 long pieces.
@@ -352,10 +357,18 @@ def alternation(flux, period: float) -> float:
     even, odd = float(strength[0::2].mean()), float(strength[1::2].mean())
     return min(even, odd) / max(even, odd, 1e-12)
 
-def snap_tempo(period: float, step: float) -> float:
+# A track made in a studio has a whole tempo and the measure lands a few hundredths beside it: the integer is taken when
+# it folds the onsets of the whole track about as sharply as the measured tempo does
+# attention -> bug = the integer was taken without a look at the track: a rip at 127.96 came out at 128.000 with full
+# confidence, its grid 100 ms off the kicks at one end, its first beat found minutes into the track
+def snap_tempo(flux, period: float, step: float) -> float:
     bpm = 60 / (period * step)
     nearest = round(bpm)
-    return 60 / (nearest * step) if abs(bpm - nearest) <= INTEGER_TOLERANCE else period
+    if abs(bpm - nearest) > INTEGER_TOLERANCE:
+        return period
+    whole = 60 / (nearest * step)
+    sharp = concentration(fold(flux, period, PHASE_BINS))
+    return whole if concentration(fold(flux, whole, PHASE_BINS)) >= INTEGER_HOLDS * sharp else period
 
 # --------------------------------------------------------
 def detect(y, rate: int) -> BeatResult:
@@ -374,13 +387,13 @@ def detect(y, rate: int) -> BeatResult:
         flux, step, ac, candidate_periods(flux, step, ac=ac)
     )
     period = periods[int(np.argmax(scores))]
-    period = snap_tempo(correct_drift(flux, period), step)
+    period = snap_tempo(flux, correct_drift(flux, period), step)
     bpm = 60 / (period * step)
     if bpm > OCTAVE_LIMIT or (
         bpm > ALTERNATION_BPM and alternation(flux, period) < ALTERNATION_RATIO
     ):
         period *= 2  # every other pulse is the weak off-beat of the real tempo
-        period = snap_tempo(period, step)
+        period = snap_tempo(flux, period, step)
     phase = beat_phase(flux, period)
     first = first_audible_beat(flux, period, phase)
     seconds = len(y) / rate
@@ -392,16 +405,24 @@ def detect(y, rate: int) -> BeatResult:
         confidence=round(confidence_of(spread, prominence), 3),
     )
 
-# job entry point for a batch of (key, path). Returns (key, BeatResult or error text) for each
+# a batch of this many tracks or more is shared between processes, up to BATCH_WORKERS of them. A smaller one runs here:
+# a new process starts numpy and scipy again, which costs more than it saves on a few tracks
+BATCH_SHARED = 4
+BATCH_WORKERS = 4
+
+# job entry point for a batch of (key, path). Returns (key, BeatResult or error text) for each, in the order given
 def analyze_many(
-    items: list[tuple[object, str]], progress=lambda *_: None, cancel=None
+    items: list[tuple[object, str]], progress=lambda *_: None, cancel=None, workers=None
 ) -> list[tuple]:
+    count = min(workers or BATCH_WORKERS, max(1, (os.cpu_count() or 2) // 2), len(items))
+    if count > 1 and len(items) >= BATCH_SHARED:
+        return analyze_shared(items, progress, cancel, count)
     done = []
     for n, (key, path) in enumerate(items):
         if cancel is not None and cancel.is_set():
             raise Cancelled()
         progress(
-            int(100 * n / max(1, len(items))), f"Detecting {n + 1} of {len(items)}..."
+            int(100 * n / max(1, len(items))), tr("Analysing: {n} of {total} done, {left} left", n=n, total=len(items), left=len(items) - n)
         )
         try:
             done.append((key, analyze(path, cancel=cancel)))
@@ -410,8 +431,46 @@ def analyze_many(
         # one odd file must not end the batch
         except Exception as e:  # noqa: BLE001
             done.append((key, str(e) or type(e).__name__))
-    progress(100, "Done")
+    progress(100, tr("Done"))
     return done
+
+# runs in a worker process: the result, or why the file gave none (one odd file must not end the batch)
+def analyze_one(path: str):
+    try:
+        return analyze(path)
+    except Exception as e:  # noqa: BLE001
+        return str(e) or type(e).__name__
+
+# petite optimisation: a batch was analysed one track at a time, on one processor. The tracks are shared between
+# processes, as the analysis of an export to a key is. Cancel drops the tracks that wait; the few that are being decoded
+# end first, their results are not kept
+def analyze_shared(items, progress, cancel, count: int) -> list[tuple]:
+    total, found = len(items), {}
+    progress(0, tr("Analysing: {n} of {total} done, {left} left", n=0, total=total, left=total))
+    with ProcessPoolExecutor(count) as pool:
+        futures = {pool.submit(analyze_one, path): n for n, (_key, path) in enumerate(items)}
+        waiting = set(futures)
+        try:
+            while waiting:
+                if cancel is not None and cancel.is_set():
+                    raise Cancelled()
+                ended, waiting = wait(waiting, timeout=0.2, return_when=FIRST_COMPLETED)
+                for future in ended:
+                    try:
+                        found[futures[future]] = future.result()
+                    # a worker process that died takes its track with it, not the batch
+                    except Exception as e:  # noqa: BLE001
+                        found[futures[future]] = str(e) or type(e).__name__
+                if ended:
+                    progress(
+                        int(100 * len(found) / total),
+                        tr("Analysing: {n} of {total} done, {left} left", n=len(found), total=total, left=total - len(found)),
+                    )
+        except BaseException:
+            pool.shutdown(wait=False, cancel_futures=True)
+            raise
+    progress(100, tr("Done"))
+    return [(key, found[n]) for n, (key, _path) in enumerate(items)]
 
 # --------------------------------------------------------
 def analyze(path: str, progress=lambda *_: None, cancel=None) -> BeatResult:
@@ -425,14 +484,14 @@ def analyze(path: str, progress=lambda *_: None, cancel=None) -> BeatResult:
             raise Cancelled()
 
     check()
-    progress(5, "Decoding the audio...")
+    progress(5, tr("Decoding the audio..."))
     # Cancel stops the decode of a long file at its next block, not after it
     y, rate, _frames = decode(path, cancel.is_set if cancel is not None else None)
     if y is None or rate <= 0:
         raise ValueError("The audio file cannot be decoded")
     check()
-    progress(60, "Detecting the tempo...")
+    progress(60, tr("Detecting the tempo..."))
     result = detect(y, rate)
     check()
-    progress(100, "Done")
+    progress(100, tr("Done"))
     return result

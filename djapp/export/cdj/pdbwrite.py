@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.2.0
+# Version du fichier : 1.3.0
 # Fonction du fichier : Hands the tracks, the playlist tree and the play history to the native core, which writes export.pdb.
 
 # The row layouts are in core/rows.inc, from a byte level study of rekordbox 6 exports and the crate-digger notes.
@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from ... import keys, native
-from ...model import Node, Track
+from ...model import Node, Track, playlists
 from ..fit import text
 
 (TRACKS, GENRES, ARTISTS, ALBUMS, LABELS, KEYS, COLORS, PL_TREE, PL_ENTRIES) = range(9)
@@ -34,6 +34,22 @@ FILE_TYPES = {
     ".aiff": 12,
 }
 DEFAULT_FILE_TYPE = 1
+
+# attention -> bug = a file of a format the database has no type for (.ogg) was written there as an MP3 without a
+# word: the tracks of these playlists that are in that case, a file once
+def untyped(nodes: list[Node]) -> list[Track]:
+    out, seen = [], set()
+    for p in playlists(nodes):
+        for t in p.tracks:
+            key = os.path.normcase(t.path)
+            if t.path and key not in seen and os.path.splitext(t.path)[1].lower() not in FILE_TYPES:
+                seen.add(key)
+                out.append(t)
+    return out
+
+# their formats, as they are told to the user
+def formats_of(tracks: list[Track]) -> str:
+    return ", ".join(sorted({os.path.splitext(t.path)[1][1:].upper() or "?" for t in tracks}))
 DEFAULT_SAMPLE_RATE = 44100
 
 PLAYLIST_NAME_LIMIT = 255

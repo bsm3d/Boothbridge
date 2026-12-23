@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.2.0
+# Version du fichier : 1.3.0
 # Fonction du fichier : Background job thread wrapper for loading collections and exporting, kept alive until it finishes.
 
 from __future__ import annotations

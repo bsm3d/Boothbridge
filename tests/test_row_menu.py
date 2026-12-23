@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.2.0
+# Version du fichier : 1.3.0
 # Fonction du fichier : Checks the track row right-click menu: Explorer, BPM detection, Cue Editor and inserting into a playlist.
 
 import os

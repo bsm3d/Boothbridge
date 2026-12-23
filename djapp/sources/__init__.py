@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.2.0
+# Version du fichier : 1.3.0
 # Fonction du fichier : Source detection and loading shared by every reader: size limits, folder walks and relocation of moved music.
 
 from __future__ import annotations
@@ -126,7 +126,7 @@ class Stream:
                 f"{self.name} declares an encoding that is not supported: {e}"
             ) from e
 
-# what can be added to a playlist: no video container (.mp4), no .m4a, one list on purpose
+# the audio formats that can be added, one list on purpose
 AUDIO_EXT = {
     ".mp3",
     ".wav",
@@ -134,12 +134,22 @@ AUDIO_EXT = {
     ".aiff",
     ".aif",
     ".aac",
+    ".m4a",
     ".ogg",
 }
-# a track that comes from a collection can still point at one of these, the export copies and checks it
-COLLECTION_AUDIO_EXT = AUDIO_EXT | {".m4a", ".mp4", ".alac"}
+# a track that comes from a collection can also point at one of these, the export copies and checks it. From the disk
+# they are left out and told: an .mp4 is most often a video
+COLLECTION_AUDIO_EXT = AUDIO_EXT | {".mp4", ".alac"}
 # the copy that tag writing works on, left behind when the program is killed
 TEMP_PREFIX = ".bb-tags-"
+
+# an audio file of a format that a collection can hold but that is not added from the disk
+def left_out(name: str) -> bool:
+    return os.path.splitext(name)[1].lower() in COLLECTION_AUDIO_EXT - AUDIO_EXT
+
+# the formats that are added, as they are told to the user
+def added_formats() -> str:
+    return ", ".join(sorted(e[1:].upper() for e in AUDIO_EXT if e != ".aif"))
 
 def is_audio(name: str) -> bool:
     return os.path.splitext(name)[1].lower() in AUDIO_EXT and not name.startswith(
@@ -197,12 +207,12 @@ def walk(root: str):
         dirs[:] = [x for x in dirs if not is_link(os.path.join(d, x))]
         yield d, dirs, files
 
-# every audio file under root, by lowercase filename
+# every audio file under root, by lowercase filename: what a lost path of a collection is looked up in
 def index_folder(root: str) -> dict[str, list[str]]:
     out: dict[str, list[str]] = {}
     for d, _, files in walk(root):
         for f in files:
-            if is_audio(f):
+            if os.path.splitext(f)[1].lower() in COLLECTION_AUDIO_EXT and not f.startswith(TEMP_PREFIX):
                 out.setdefault(f.lower(), []).append(os.path.join(d, f))
     return out
 
@@ -333,14 +343,74 @@ def read_collection(
         from . import folder
 
         return folder.load(path, music_root, progress)
-    raise ValueError(f"Unknown collection format: {os.path.basename(path)}")
+    raise ValueError(f"{os.path.basename(path)} is not a collection, a project or a playlist file.")
 
 # ------------------------------------------------------------
+# the folders of a path, the nearest last, case folded
+def folders(path: str) -> list[str]:
+    return [p.casefold() for p in os.path.dirname(path).replace("\\", "/").split("/") if p]
+
+# The file a lost path stands for, among the files of the music folder that bear its name. One file: that one. Several: the
+# one whose folders match the end of the lost path the furthest. When several match the same, they are one file only if they
+# have the same size (a plain duplicate), else the track stays missing
+# attention -> bug = the first file of that name was taken: "Album B\01 Intro.mp3" got the audio of "Album A\01 Intro.mp3",
+# with the title, the cues and the grid of the other track, and the export copied the wrong file
+def pick(path: str, hits: list[str] | None) -> str:
+    if not hits:
+        return path
+    if len(hits) > 1:
+        want = folders(path)[::-1]
+
+        def shared(p: str) -> int:
+            n = 0
+            for a, b in zip(want, folders(p)[::-1]):
+                if a != b:
+                    break
+                n += 1
+            return n
+
+        scores = [shared(p) for p in hits]
+        hits = [p for p, s in zip(hits, scores) if s == max(scores)]
+        if len(hits) > 1:
+            try:
+                sizes = {os.path.getsize(p) for p in hits}
+            except OSError:
+                return path
+            if len(sizes) > 1:
+                return path
+    return os.path.normpath(hits[0])
+
 def relocate(path: str, found: dict[str, list[str]]) -> str:
     if not found or os.path.exists(path):
         return path
-    alt = found.get(os.path.basename(path).lower())
-    return os.path.normpath(alt[0]) if alt else path
+    return pick(path, found.get(os.path.basename(path).lower()))
+
+# The lead of an MP3 (mp3time.py) noted on a track whose positions stay where they are: a source that counts on the
+# decoded audio (VirtualDJ and Engine DJ, measured, their exceptions are in mp3time.from_vdj and from_engine), or a track that has
+# no position yet
+# attention -> bug = these tracks kept a lead of 0: a grid detected here or a cue put on the waveform went to the decks and to
+# Traktor 51 ms before the sound, while the waveform written for the CDJ was moved
+# the file of a track: where its path says, else a file of the same name straight in the music folder of the collection
+def locate(path: str, root: str) -> str:
+    if path and os.path.isfile(path):
+        return path
+    if root and path:
+        alt = os.path.join(root, os.path.basename(path))
+        if os.path.isfile(alt):
+            return alt
+    return ""
+
+
+def note_lead(t):
+    from ..mp3time import lead_samples
+
+    if t.lead:
+        return
+    samples, rate = lead_samples(t.path)
+    if rate:
+        t.samplerate = rate
+    if samples:
+        t.lead = samples * 1000 / rate
 
 # one lazy folder index and one existence lookup per distinct playlist path
 def relocator(music_root: str):
@@ -357,8 +427,7 @@ def relocator(music_root: str):
             else:
                 if found is None:
                     found = index_folder(music_root)
-                hits = found.get(os.path.basename(path).lower())
-                resolved[path] = os.path.normpath(hits[0]) if hits else path
+                resolved[path] = pick(path, found.get(os.path.basename(path).lower()))
         return resolved[path]
 
     return resolve

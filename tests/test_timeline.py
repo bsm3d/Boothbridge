@@ -1,10 +1,11 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.2.0
+# Version du fichier : 1.3.0
 # Fonction du fichier : Checks the timeline cue pad: cue editing and playback positions, run offscreen.
 
 import os
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -293,6 +294,40 @@ class TimelineCuePadTests(unittest.TestCase):
 
         self.assertFalse(self.track.cues)
         self.assertIn(theme.BG_MED, self.timeline.cue_pads[0].styleSheet())
+
+    # attention -> bug = the dialog shows the time to a tenth of a second and wrote that tenth back at OK: a cue renamed
+    # moved by up to 50 ms, and with Snap on it then went to the nearest beat
+    def test_a_cue_renamed_stays_where_it_is_with_snap_on_or_off(self):
+        cue = Cue(start=1130, name="Intro")
+        edit = CueEdit(cue, self.timeline)
+        edit.name.setText("Drop")
+        edit.apply(cue, 0)
+        edit.deleteLater()
+        self.assertEqual((cue.name, cue.start), ("Drop", 1130))
+        self.track.grid = 0
+        cue = Cue(start=1130, name="Drop")
+        self.track.cues.append(cue)
+        self.timeline.fill()
+        self.timeline.snap_btn.setChecked(True)
+        self.timeline.table.setCurrentItem(self.timeline.table.topLevelItem(0))
+
+        def rename(dialog):
+            dialog.name.setText("Break")
+            return True
+
+        with patch.object(CueEdit, "exec", rename):
+            self.timeline.edit()
+        self.assertEqual((cue.name, cue.start), ("Break", 1130))
+
+        # a time typed in the dialog is still put on the beat
+        def move(dialog):
+            dialog.time.setText("0:01.630")
+            return True
+
+        self.timeline.table.setCurrentItem(self.timeline.table.topLevelItem(0))
+        with patch.object(CueEdit, "exec", move):
+            self.timeline.edit()
+        self.assertEqual(cue.start, 1500)
 
     def test_cue_edit_refuses_infinite_time_and_loop_length(self):
         for text in ("inf", "-inf", "1e999", "nan", "1:inf", "1:nan"):

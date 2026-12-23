@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.2.0
+# Version du fichier : 1.3.0
 # Fonction du fichier : Collection model shared by every source and export: tracks, cues, playlist nodes, and the units of each field.
 
 # units are fixed here once, so parsers convert on the way in and exporters on the way
@@ -48,7 +48,10 @@ class Track:
     path: str = ""  # absolute source file
     size: int = 0
     bitrate: int = 0
-    samplerate: int = 44100
+    # 0 while it is not known: a Traktor collection, VirtualDJ and a playlist file do not give it
+    # attention -> bug = 44100 by default passed for a rate that had been read, and the cues of a 48 or 96 kHz file
+    # went to Mixxx at 44100. The exports that must write a rate put 44100 in place of 0
+    samplerate: int = 0
     duration: float = 0.0
     bpm: float = 0.0
     key: int | None = None
@@ -68,7 +71,7 @@ class Track:
 
     cues: list[Cue] = field(default_factory=list)
     grid: float | None = None  # first beat, ms
-    lead: float = 0.0  # ms Traktor and rekordbox count before the audio of an MP3, see mp3time.py
+    lead: float = 0.0  # ms Traktor and rekordbox count before the audio of an MP3 or an AAC file (negative: after), see mp3time.py
     audio_id: str = ""  # Traktor AUDIO_ID, stable across relocations
     locked: bool = False
     # what a Traktor entry holds that nothing here uses (the cover art id, the flags, the loudness): kept as
@@ -110,6 +113,17 @@ def playlists(nodes: list[Node]) -> Iterator[Node]:
             yield from playlists(n.children)
         else:
             yield n
+
+# the folder of what was played on the decks, read from a CDJ key, is told by this identifier: it stays one in a
+# project saved and opened again
+HISTORY = "players-history"
+
+# an export of everything leaves that folder out: it is what was played, not a playlist that was made. The list itself
+# comes back when there is no such folder, the windows tell "everything" by it
+def without_history(nodes: list[Node]) -> list[Node]:
+    if not any(n.uuid == HISTORY for n in nodes):
+        return nodes
+    return [n for n in nodes if n.uuid != HISTORY]
 
 def unique_tracks(nodes: list[Node]) -> list[Track]:
     seen, out = set(), []

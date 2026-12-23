@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.2.0
+# Version du fichier : 1.3.0
 # Fonction du fichier : Lists removable USB and SD drives and formats them as FAT32 on Windows, Linux and macOS, with eject support.
 
 # Windows: diskpart cleans the drive, fat32.py writes MBR and FAT32 on the raw drive (no 32 GB limit), then Windows mounts the new volume.
@@ -354,7 +354,7 @@ def eject_windows(mount: str) -> None:
 # --------------------------------------------------------
 def eject(d: Drive, progress=None, cancel=None) -> str:
     if progress:
-        progress(0, "Ejecting")
+        progress(0, tr("Ejecting"))
     if sys.platform == "win32":
         for m in d.mounts:
             eject_windows(m)

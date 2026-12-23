@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.2.0
+# Version du fichier : 1.3.0
 # Fonction du fichier : Undo and redo history of cue edits per track, shared by the player and the cue timeline.
 
 from __future__ import annotations
@@ -52,13 +52,24 @@ def mark(t: Track):
     redo.clear()
 
 # ----------------------------------------------------------
+# A cue that the step does not change stays the same object: the loop that runs, the selection and the pad that is
+# lit point to it.
+# attention -> bug = every cue was made again: an undo of anything else switched the running loop off
 def _restore(t: Track, state: tuple):
     cues, t.bpm, t.grid = state
-    if cues != snap(t)[0]:
-        t.cues[:] = [
-            Cue(name=n, kind=k, start=s, length=ln, hotcue=h, color=c, palette=p)
-            for n, k, s, ln, h, c, p in cues
-        ]
+    now = snap(t)[0]
+    if cues == now:
+        return
+    left = list(zip(now, t.cues, strict=True))
+    out = []
+    for values in cues:
+        at = next((i for i, (v, _c) in enumerate(left) if v == values), None)
+        if at is None:
+            n, k, s, ln, h, c, p = values
+            out.append(Cue(name=n, kind=k, start=s, length=ln, hotcue=h, color=c, palette=p))
+        else:
+            out.append(left.pop(at)[1])
+    t.cues[:] = out
 
 # --------------------------------------------------------
 def undo(t: Track) -> bool:

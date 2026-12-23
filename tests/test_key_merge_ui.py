@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.2.0
+# Version du fichier : 1.3.0
 # Fonction du fichier : Checks the key merge in the main window: the question before export, the Options setting and the help text.
 
 # main window side of the keys that already have playlists: the question before an export, the
@@ -1104,7 +1104,11 @@ class RealKeyTests(unittest.TestCase):
             item = self.main.tree.topLevelItem(i)
             item.setCheckState(0, Qt.Checked if item.data(0, Qt.UserRole) is node else Qt.Unchecked)
         self.main.convert()
-        self.assertTrue(wait_for(self.app, lambda: self.main.job is None and self.main.rerun is None, 120))
+        # attention -> bug = the key is read by a job of its own before the export starts: not waited for, the question
+        # opened after the test had stopped answering it, and nothing ever closed the box
+        self.assertTrue(
+            wait_for(self.app, lambda: self.main.job is None and self.main.rerun is None and self.main.key_read is None, 120)
+        )
         self.app.processEvents()
 
     def test_a_then_b_keeps_both_and_opening_never_writes(self):

@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.2.0
+# Version du fichier : 1.3.0
 # Fonction du fichier : Timestamped copies of the project, like Traktor's Backup folder: one at open, one before a save replaces the file, one while there are unsaved changes, and the source of the last good copy when a project file is damaged.
 
 from __future__ import annotations
@@ -21,6 +21,8 @@ KEEP = 20
 KEEP_DAMAGED = 5
 # a project bigger than this is not copied
 MAX_COPY = 64 << 20
+# copies of one project that may be asked for within one second, each takes a second of its own
+SAME_SECOND = 5
 
 STAMP = "%Yy%mm%dd_%Hh%Mm%Ss"
 STAMP_RX = r"\d{4}y\d{2}m\d{2}d_\d{2}h\d{2}m\d{2}s"
@@ -86,13 +88,23 @@ def inside(path: str) -> bool:
         return False
 
 # ------------------------------------------------------------
+# attention -> bug = a second copy made in the same second as another one (the file a save replaces, then the file it writes)
+# found the name taken and was dropped. It takes the next second: the names still sort as the copies were made
 def put(key: str, data: bytes, damaged: bool = False) -> Path | None:
     from .export.manifest import write_atomic
 
     try:
-        target = folder() / f"{key}{'_damaged' if damaged else ''}_{time.strftime(STAMP)}.json"
-        if not target.exists():
-            write_atomic(str(target), data)
+        where, at = folder(), time.time()
+        for _ in range(SAME_SECOND):
+            target = where / f"{key}{'_damaged' if damaged else ''}_{time.strftime(STAMP, time.localtime(at))}.json"
+            if not target.exists():
+                write_atomic(str(target), data)
+                break
+            if target.read_bytes() == data:
+                break
+            at += 1
+        else:
+            raise OSError(f"{SAME_SECOND} copies of {key} in one second")
         for old in files(key, damaged)[KEEP_DAMAGED if damaged else KEEP :]:
             try:
                 old.unlink()
@@ -104,7 +116,7 @@ def put(key: str, data: bytes, damaged: bool = False) -> Path | None:
         return None
 
 # a copy of the file as it stands. Not when it is not a readable project (a damaged file is no copy worth keeping) or
-# when the newest copy is already the same
+# when one of the copies is already the same: a save copies what it wrote, the next save finds that copy
 def keep_file(path: str) -> Path | None:
     from .sources import project
 
@@ -117,12 +129,12 @@ def keep_file(path: str) -> Path | None:
     except (OSError, ValueError):
         return None
     key = key_of(path)
-    latest = files(key)
-    try:
-        if latest and latest[0].read_bytes() == data:
-            return latest[0]
-    except OSError:
-        pass
+    for old in files(key):
+        try:
+            if old.stat().st_size == len(data) and old.read_bytes() == data:
+                return old
+        except OSError:
+            pass
     return put(key, data)
 
 # the state in memory, as a project. last is what the previous call returned: nothing is written again for a state

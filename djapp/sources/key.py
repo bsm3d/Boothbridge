@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.2.0
+# Version du fichier : 1.3.0
 # Fonction du fichier : Reads a CDJ USB key back into playlists, tracks, beat grids and cues from its export.pdb and ANLZ files.
 
 # the inverse of the CDJ export: the playlist tree of PIONEER/rekordbox/export.pdb, every track
@@ -15,9 +15,10 @@ import re
 from dataclasses import dataclass, field
 
 from .. import keys
-from ..model import CUE, LOOP, Cue, Node, Track, unique_tracks
+from ..model import CUE, HISTORY, LOOP, Cue, Node, Track, unique_tracks
 from ..mp3time import to_audio
 from . import Progress, check_size, relocator
+from ..i18n import tr
 
 log = logging.getLogger(__name__)
 
@@ -291,7 +292,7 @@ def read(path: str, music_root: str = "", progress: Progress | None = None) -> K
     intact: set[str] = set()
     for n, i in enumerate(todo):
         if n % 5 == 0:
-            cb(5 + 90 * n // max(1, len(todo)), f"Reading the key {n}/{len(todo)}")
+            cb(5 + 90 * n // max(1, len(todo)), tr("Reading the key {n}/{total}", n=n, total=len(todo)))
         t, usb = by_id[i], usb_of[i]
         if not usb:
             continue
@@ -312,7 +313,7 @@ def read(path: str, music_root: str = "", progress: Progress | None = None) -> K
     art = {u.lower(): art_of[i] for i, u in usb_of.items() if u and art_of[i]}
     extra = [by_id[i] for i in by_id if i not in used and usb_of[i]]
     history = played(pdb, by_id, usb_of, warn)
-    cb(100, f"{len(used)} tracks")
+    cb(100, tr("{n} tracks", n=len(used)))
     return KeyData(
         root, nodes, warnings, anlz, len(by_id) - len(used), art, intact, extra, history
     )
@@ -352,18 +353,23 @@ def load(
     notes: dict | None = None,
 ) -> list[Node]:
     got = read(path, music_root, progress)
+    # what was played on the players is shown in a folder of its own, one playlist per list
+    lists = [Node("playlist", name, tracks=list(tracks)) for _ident, name, tracks in got.history if tracks]
+    nodes = got.nodes + [Node("folder", "HISTORY", children=lists, uuid=HISTORY)] if lists else got.nodes
+    shown = {id(t) for n in lists for t in n.tracks}
+    unlisted = got.unlisted - sum(1 for t in got.extra if id(t) in shown)
     if notes is not None:
-        notes.update(key_warnings=len(got.warnings), key_unlisted=got.unlisted)
+        notes.update(key_warnings=len(got.warnings), key_unlisted=unlisted)
     for w in got.warnings[:20]:
         log.warning(w)
     if len(got.warnings) > 20:
         log.warning("and %d more warnings reading the key", len(got.warnings) - 20)
-    if got.unlisted:
+    if unlisted:
         log.info(
             "tracks of the database that are in no playlist, not loaded: %d",
-            got.unlisted,
+            unlisted,
         )
     # the key holds rekordbox positions. The merge reads through read() and keeps them
-    for t in unique_tracks(got.nodes):
+    for t in unique_tracks(nodes):
         to_audio(t)
-    return got.nodes
+    return nodes

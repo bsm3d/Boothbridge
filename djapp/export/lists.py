@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.2.0
+# Version du fichier : 1.3.0
 # Fonction du fichier : Writes playlists as CSV, JSON, PLS and XSPF files, with one file per playlist for the list formats.
 
 from __future__ import annotations
@@ -21,6 +21,7 @@ from .common import NAME_LIMIT, clean, copy_tracks, folder_name, start, where
 from .files import Cancelled, Planner, Report, safe_name
 from .fit import NAME, fit, text, whole
 from .manifest import Manifest, sha256_bytes, write_atomic
+from ..i18n import tr
 
 FORMAT = "boothbridge-playlists"
 VERSION = 1
@@ -130,7 +131,7 @@ def begin(nodes, out, copy, verify, cb, cancel, man) -> tuple[Report, dict]:
             out,
             rep,
             verify,
-            lambda i, n, note="": cb(90 * i // n, f"Copying audio files {i}/{n} {note}".strip()),
+            lambda i, n, note="": cb(90 * i // n, tr("Copying audio files {i}/{n} {info}", i=i, n=n, info=note).strip()),
             cancel,
             man,
         )
@@ -276,7 +277,7 @@ def single(nodes, out, name, build, copy, verify, progress, cancel, man) -> Repo
     rep, moved = begin(nodes, out, copy, verify, cb, cancel, man)
     check(cancel)
     put(os.path.join(out, name), build(nodes, moved), man)
-    cb(100, f"{name} written")
+    cb(100, tr("{name} written", name=name))
     return rep
 
 def each(nodes, out, ext, build, copy, verify, progress, cancel, man) -> Report:
@@ -298,8 +299,8 @@ def each(nodes, out, ext, build, copy, verify, progress, cancel, man) -> Report:
             # relative paths only make sense when the audio travels with the playlists
             put(path, build(n, path, moved, copy), man)
             done += 1
-        cb(low + (100 - low) * (done + 1) // (len(found) + 1), f"{done} playlists")
-    cb(100, f"{done} playlists written")
+        cb(low + (100 - low) * (done + 1) // (len(found) + 1), tr("{n} playlists", n=done))
+    cb(100, tr("{n} playlists written", n=done))
     return rep
 
 # ----------------------------

@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.2.0
+# Version du fichier : 1.3.0
 # Fonction du fichier : Checks the backup window UI: playlist duration counts and the backup and restore dialogs.
 
 import os
@@ -96,11 +96,13 @@ class BackupUITests(unittest.TestCase):
                 path = str(self.root / ("collection" + extension))
                 if extension == ".json":
                     project.save(path, self.window.nodes, {})
+                # the field is read when the load is asked: it goes back when no load starts, as here
+                shown = []
                 with patch.object(QFileDialog, "getOpenFileName", return_value=(path, "")) as picker, \
                         patch.object(self.window, "ask_discard", return_value=True) as discard, \
-                        patch.object(self.window, "reload") as reload:
+                        patch.object(self.window, "reload", side_effect=lambda: shown.append(self.window.src.text())) as reload:
                     self.window.open_source()
-                self.assertEqual(self.window.src.text(), path)
+                self.assertEqual(shown, [path])
                 discard.assert_called_once_with()
                 reload.assert_called_once_with()
                 self.assertEqual(picker.call_args.args[1], "Open project / collection")

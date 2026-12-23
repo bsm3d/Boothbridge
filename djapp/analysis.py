@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.2.0
+# Version du fichier : 1.3.0
 # Fonction du fichier : Decodes audio and gives the three-band waveform overviews of a track, computed by the native core.
 
 # Traktor already did the musical analysis (bpm, grid, key, cues): only the waveforms need the audio.
@@ -315,7 +315,8 @@ def shrink(a, n: int):
 
 # ------------------------------------------------------------
 class Audio:
-    # lead: seconds of silence put in front, for a player that counts them
+    # lead: seconds of silence put in front, for a player that counts them. Negative: the player starts that much
+    # after the audio decoded here (AAC), the start is cut
     def __init__(self, path: str, detail: int = DETAIL, cancel=None, lead: float = 0.0):
         y, self.rate, self.frames = decode(path, cancel)
         check(cancel)
@@ -325,6 +326,8 @@ class Audio:
             return
         if lead > 0:
             y = np.concatenate((np.zeros(round(lead * self.rate), dtype=y.dtype), y))
+        elif lead < 0:
+            y = y[round(-lead * self.rate) :]
         self.seconds = len(y) / self.rate
         lo_sos, hi_sos = filters(self.rate)
         n = max(1, round(self.seconds * detail))

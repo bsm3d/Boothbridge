@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.2.0
+# Version du fichier : 1.3.0
 # Fonction du fichier : Regression tests for file format defects found before release: odd Mixxx values, self-linking folders and bad names.
 
 # defects found by the last pass on the file formats, before a release build: odd values in a Mixxx library,
@@ -365,14 +365,14 @@ if __name__ == "__main__":
 
 # ------------------------------------------------------------
 class AcceptedFormatsTests(unittest.TestCase):
-    ALLOWED = (".mp3", ".aiff", ".aif", ".flac", ".ogg", ".aac", ".wav")
+    ALLOWED = (".mp3", ".aiff", ".aif", ".flac", ".ogg", ".aac", ".m4a", ".wav")
 
-    def test_only_the_six_formats_are_audio_files(self):
+    def test_only_the_formats_of_the_list_are_audio_files(self):
         from djapp import sources
         self.assertEqual(sources.AUDIO_EXT, set(self.ALLOWED))
         for ext in self.ALLOWED:
             self.assertTrue(sources.is_audio("song" + ext.upper()))
-        for name in ("clip.mp4", "film.mov", "film.mkv", "film.avi", "clip.webm", "clip.m4v", "song.m4a", "song.alac", "a.txt"):
+        for name in ("clip.mp4", "film.mov", "film.mkv", "film.avi", "clip.webm", "clip.m4v", "song.alac", "a.txt"):
             with self.subTest(name=name):
                 self.assertFalse(sources.is_audio(name))
 
@@ -383,10 +383,19 @@ class AcceptedFormatsTests(unittest.TestCase):
             for n in names:
                 (Path(tmp) / n).write_bytes(bytes(64))
             files = [str(Path(tmp) / n) for n in names]
-            self.assertEqual([Path(t.path).name for t in tracks_from(files)], ["b.mp3", "d.flac"])
-            self.assertEqual([Path(t.path).name for t in tracks_from([tmp])], ["b.mp3", "d.flac"])
+            self.assertEqual([Path(t.path).name for t in tracks_from(files)], ["b.mp3", "c.m4a", "d.flac"])
+            self.assertEqual([Path(t.path).name for t in tracks_from([tmp])], ["b.mp3", "c.m4a", "d.flac"])
 
-    def test_an_export_still_counts_a_collection_m4a_as_audio(self):
+    def test_an_m4a_of_the_disk_comes_in_with_its_length_rate_and_start(self):
+        from djapp.sources.folder import tracks_from
+        path = Path(__file__).with_name("media") / "tone.m4a"
+        t = tracks_from([str(path)])[0]
+        self.assertEqual(t.samplerate, 44100)
+        self.assertGreater(t.duration, 0.5)
+        self.assertGreater(t.bitrate, 0)
+        self.assertAlmostEqual(t.lead, -64 / 44.1, places=3)
+
+    def test_an_export_still_counts_the_mp4_family_of_a_collection_as_audio(self):
         from djapp.export.manifest import file_category
-        self.assertEqual(file_category("Contents/Artist/Album/song.m4a"), "Audio")
-        self.assertEqual(file_category("Contents/Artist/Album/song.flac"), "Audio")
+        for ext in ("m4a", "mp4", "alac", "flac"):
+            self.assertEqual(file_category("Contents/Artist/Album/song." + ext), "Audio")

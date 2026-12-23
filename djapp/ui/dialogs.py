@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.2.0
+# Version du fichier : 1.3.0
 # Fonction du fichier : Qt dialogs for options, collection check, log, usage and about, plus the key and player settings choices.
 
 from __future__ import annotations
@@ -53,7 +53,7 @@ from ..model import Node, Track, playlists
 from ..settings import exports
 from ..settings import cache_dir
 from ..export.cdj import reference
-from ..sources import index_folder
+from ..sources import COLLECTION_AUDIO_EXT, index_folder
 from . import formatbox, theme
 from .worker import Job
 
@@ -1004,11 +1004,12 @@ class CheckCollection(QDialog):
             if os.path.isdir(os.path.dirname(t.path))
             else self.root
         )
+        kinds = " ".join("*" + e for e in sorted(COLLECTION_AUDIO_EXT))
         f, _ = QFileDialog.getOpenFileName(
             self,
             tr("Locate {name}", name=f"{t.artist} - {t.title}"),
             start,
-            f"{tr('Audio')} (*.mp3 *.flac *.aiff *.aif *.wav *.aac *.ogg);;{tr('All')} (*)",
+            f"{tr('Audio')} ({kinds});;{tr('All')} (*)",
         )
         if f:
             t.path = os.path.normpath(f)

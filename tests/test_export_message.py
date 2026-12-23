@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.2.0
+# Version du fichier : 1.3.0
 # Fonction du fichier : Checks the message the export shows the user after a run, for each target format.
 
 import os
@@ -9,6 +9,8 @@ from unittest.mock import patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
+from djapp.export.cdj import pdbwrite
+from djapp.model import Node, Track
 from djapp import settings
 from djapp.export.files import Report
 from djapp.ui.dialogs import LogWindow
@@ -62,6 +64,30 @@ class ExportMessageTests(unittest.TestCase):
         text = self.said("CDJ/USB", Report(tracks=5, path="out", missing=["a.aiff", "b.aiff"]))
         self.assertIn("3 tracks exported", text)
         self.assertIn("2 missing files skipped", text)
+
+    def test_the_files_that_were_not_found_are_named_with_what_to_do(self):
+        missing = [f"D:/Music/track {n}.aiff" for n in range(11)]
+        text = self.said("M3U", Report(tracks=12, path="out", missing=missing))
+        self.assertIn("11 of these tracks have no audio file", text)
+        self.assertIn("\ntrack 0.aiff\n", text)
+        self.assertIn("\ntrack 7.aiff\n... and 3 more (see the log)\n", text)
+        self.assertNotIn("track 8.aiff", text)
+        self.assertNotIn("D:/Music", text)
+        self.assertIn("Set the Music folder, or use Tools > Check collection, then export again.", text)
+        self.assertNotIn("Set the Music folder", self.said("M3U", Report(tracks=3, path="out")))
+
+    def test_a_format_the_key_cannot_declare_is_asked_about(self):
+        tracks = [Track(path=p) for p in ("D:/m/a.ogg", "D:/m/A.OGG", "D:/m/b.mp3", "D:/m/c.opus", "")]
+        nodes = [Node("folder", "F", children=[Node("playlist", "P", tracks=tracks)])]
+        self.assertEqual([t.path for t in pdbwrite.untyped(nodes)], ["D:/m/a.ogg", "D:/m/c.opus"])
+        with patch.object(QMessageBox, "question", return_value=QMessageBox.No) as asked:
+            self.assertFalse(self.window.format_known(nodes))
+        self.assertIn("2 tracks are in a format the key has no type for (OGG, OPUS)", asked.call_args.args[2])
+        with patch.object(QMessageBox, "question", return_value=QMessageBox.Yes):
+            self.assertTrue(self.window.format_known(nodes))
+        with patch.object(QMessageBox, "question") as asked:
+            self.assertTrue(self.window.format_known([Node("playlist", "P", tracks=[Track(path="b.flac")])]))
+        asked.assert_not_called()
 
     def test_the_message_follows_the_run_not_the_combo_changed_meanwhile(self):
         if self.window.fmt.findText("CDJ/USB") < 0:

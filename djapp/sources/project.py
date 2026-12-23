@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.2.0
+# Version du fichier : 1.3.0
 # Fonction du fichier : Reads and writes the Boothbridge project file (JSON) that keeps playlists, track metadata, cues and export settings.
 
 # ordered playlist trees, track metadata, cues, grids and export settings.
@@ -10,17 +10,21 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import time
 import zlib
 from dataclasses import fields
 from pathlib import Path
 
 from ..model import Cue, Node, Track
-from . import Progress, check_size, index_folder, relocate, sane
+from . import Progress, check_size, index_folder, note_lead, relocate, sane
+from ..i18n import tr
 
 FORMAT = "boothbridge-project"
 VERSION = 1
 MAX_DEPTH = 32
+# what a playlist or a folder holds in the file, for this program
+NODE_KEYS = frozenset(("kind", "name", "uuid", "query", "children", "tracks"))
 
 # the settings a project carries: where things are and how to export them
 SETTING_KEYS = (
@@ -136,6 +140,9 @@ def save(path: str, nodes: list[Node], cfg: dict):
     for attempt in (1, 2):
         write_atomic(path, data)
         if written_ok(path, data):
+            # attention -> bug = only the file a save replaced was copied: when the saved file was damaged later, the
+            # newest copy held the project as it was before the session and the work of the session was lost
+            autosave.put(autosave.key_of(path), data)
             return
     # the file on the disk is not what was sent: the previous version goes back, and the user is told
     if previous:
@@ -383,11 +390,21 @@ def build(
     ):
         found = index_folder(root)
         for t in tracks:
+            lost = t.path
             t.path = relocate(t.path, found)
+            # a file that was missing when the track was read has no lead yet. It gets one only while the track has
+            # no position: positions read without the file may still be on the timeline of their source
+            if t.path != lost and not t.cues and t.grid is None:
+                note_lead(t)
+
+    # attention -> bug = a project saved by another edition of the program was opened without a word, and the next
+    # save here dropped what this one does not read. The names of what is not read go back with the settings
+    unknown: set[str] = set()
 
     def node(d, depth: int) -> Node | None:
         if not isinstance(d, dict) or depth > MAX_DEPTH:
             return None
+        unknown.update(k for k in d if k not in NODE_KEYS)
         kind = (
             d.get("kind")
             if d.get("kind") in ("folder", "playlist", "smartlist")
@@ -416,7 +433,19 @@ def build(
         nodes = [n for n in (node(x, 0) for x in _list(doc.get("tree"), "tree")) if n]
     except ValueError as e:
         raise Damaged(str(e)) from e
+    if unknown:
+        cfg["unknown"] = sorted(unknown)[:8]
     return nodes, cfg
+
+# when the project in a file was written, as dump wrote it at the head of the file, or "" when it cannot be read there
+def saved_at(file) -> str:
+    try:
+        with open(file, "rb") as f:
+            head = f.read(4096)
+    except OSError:
+        return ""
+    m = re.search(rb'"saved":\s*"(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)"', head)
+    return m.group(1).decode("ascii") if m else ""
 
 def read_file(file: str, home: str, music_root: str) -> tuple[list[Node], dict]:
     check_size(file, 256 << 20)
@@ -435,11 +464,15 @@ def recover(
     spare = path + ".tmp"
     found = ([Path(spare)] if os.path.isfile(spare) else []) + autosave.files(autosave.key_of(path))
 
-    def age(p: Path) -> float:
+    # attention -> bug = the copies were tried by the date of their file: the copy of an old project made when a save
+    # replaced it is the youngest file and won over the copies of the work done since. What counts is when the project
+    # in the copy was written, which the copy says itself (saved), the date of the file only when it does not
+    def age(p: Path) -> tuple[str, float]:
         try:
-            return p.stat().st_mtime
+            made = p.stat().st_mtime
         except OSError:
-            return 0.0
+            made = 0.0
+        return saved_at(p) or time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(made)), made
 
     for c in sorted(found, key=age, reverse=True):
         try:
@@ -490,7 +523,7 @@ def read(
     except Damaged as e:
         raise ValueError(f"{name} is not a valid project: {e}") from e
     if progress:
-        progress(100, "Project read")
+        progress(100, tr("Project read"))
     return nodes, cfg
 
 def load(

@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.2.0
+# Version du fichier : 1.3.0
 # Fonction du fichier : Metronome click track in PCM, buffered on its own audio output and following the preview clock, with its controls.
 
 from __future__ import annotations
@@ -72,13 +72,19 @@ def valid_grid(track: Track | None) -> bool:
 
 
 # absolute sample positions avoid rounding the beat period or accumulating drift
-def click_samples(track: Track, start_ms: float, frames: int, rate: int) -> np.ndarray:
+# speed: the ms of track that go by in one ms of sound, 1 unless the deck plays faster or slower than the track.
+# attention -> bug = one ms of track was counted for each ms of sound: on a deck at +8 % the click came 21 ms after
+# the beat, at +16 % 39 ms, and before it on a slowed deck
+def click_samples(
+    track: Track, start_ms: float, frames: int, rate: int, speed: float = 1.0
+) -> np.ndarray:
     if not valid_grid(track):
         raise ValueError("The metronome needs a positive BPM and a first-beat marker.")
-    positions = start_ms + np.arange(frames, dtype=np.float64) * 1000 / rate
+    positions = start_ms + np.arange(frames, dtype=np.float64) * 1000 / rate * speed
     beat_ms = 60000 / track.bpm
     indices = np.floor((positions - track.grid) / beat_ms).astype(np.int64)
-    age = (positions - (track.grid + indices * beat_ms)) / 1000
+    # the age of the click in seconds of sound: it sounds the same at any speed
+    age = (positions - (track.grid + indices * beat_ms)) / 1000 / speed
     active = (positions >= track.grid) & (age < 0.012)
     if track.duration > 0:
         active &= positions < track.duration * 1000
@@ -144,7 +150,12 @@ class Metronome(QObject):
         elapsed = (
             (time.monotonic() - self.clock_stamp) * 1000 if self.engine.playing else 0
         )
-        return self.clock_ms + elapsed
+        return self.clock_ms + elapsed * self.speed()
+
+    # the speed the track plays at: 1, unless the deck follows the tempo of another one
+    def speed(self) -> float:
+        rate = getattr(self.engine, "rate", 1.0)
+        return float(rate) if isinstance(rate, (int, float)) and rate > 0 else 1.0
 
     def sync(self, ms: float):
         now = time.monotonic()
@@ -241,7 +252,7 @@ class Metronome(QObject):
         self.written = 0
         self.processed_ms = 0.0
         self.correction_stamp = time.monotonic()
-        self.signature = (track, track.bpm, track.grid, self.engine.a)
+        self.signature = (track, track.bpm, track.grid, self.engine.a, self.speed())
 
     # ------------------------------------------------------------
     def feed(self):
@@ -255,7 +266,9 @@ class Metronome(QObject):
         ):
             self.stop_audio()
             return
-        signature = (track, track.bpm, track.grid, self.engine.a)
+        # a change of speed starts the click again from the place of the track
+        speed = self.speed()
+        signature = (track, track.bpm, track.grid, self.engine.a, speed)
         if self.signature != signature:
             self.stop_audio()
             self.start_audio(track)
@@ -275,7 +288,7 @@ class Metronome(QObject):
         processed_ms = self.sink.processedUSecs() / 1000
         now = time.monotonic()
         if processed_ms > self.processed_ms:
-            drift = self.position() - (self.origin_ms + processed_ms)
+            drift = self.position() - (self.origin_ms + processed_ms * speed)
             if error == type(error).UnderrunError and abs(drift) > DISCONTINUITY_MS:
                 self.stop_audio()
                 self.start_audio(track)
@@ -296,8 +309,8 @@ class Metronome(QObject):
         )
         if frames <= 0:
             return
-        start = self.origin_ms + self.written * 1000 / self.rate - self.offset_ms
-        raw = pcm(click_samples(track, start, frames, self.rate), fmt)
+        start = self.origin_ms + self.written * 1000 / self.rate * speed - self.offset_ms * speed
+        raw = pcm(click_samples(track, start, frames, self.rate, speed), fmt)
         count = self.output.write(raw)
         if count < 0 or count > len(raw) or count % self.frame_bytes:
             self.fail(

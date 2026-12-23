@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.2.0
+# Version du fichier : 1.3.0
 # Fonction du fichier : Compares the ANLZ analysis files Boothbridge writes with those rekordbox wrote for the same tracks, when an export is present.
 
 """The comparisons with a real export need the Test_B export of rekordbox 6 with its audio, which

@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.2.0
+# Version du fichier : 1.3.0
 # Fonction du fichier : Checks merging playlists into a key that already holds some: old playlists stay and new ones join them.
 
 import hashlib
@@ -9,12 +9,13 @@ import subprocess
 import sys
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from djapp import export, settings
 from djapp.export import manifest
 from djapp.export.cdj import keymerge, reference, settingsread
-from djapp.model import Cue, Node, Track, unique_tracks
-from djapp.sources import key
+from djapp.model import Cue, Node, Track, unique_tracks, without_history
+from djapp.sources import key, project
 
 from tests import child_env
 from tests.test_key_support import (
@@ -327,6 +328,23 @@ class CommandLineTests(Base):
 
 # ----------------------------------------------------------------------
 class SameKeyTests(Base):
+    def test_the_history_of_the_players_is_shown_and_stays_out_of_an_export_of_everything(self):
+        self.run_export([self.a, self.b])
+        notes = {}
+        plain = key.load(str(self.out), notes=notes)
+        self.assertIs(without_history(plain), plain)
+        played = lambda pdb, by_id, usb_of, warn: [(1, "HISTORY 001", list(by_id.values())), (2, "HISTORY 002", [])]
+        with patch.object(key, "played", played):
+            nodes = key.load(str(self.out))
+        self.assertEqual([n.name for n in nodes], [n.name for n in plain] + ["HISTORY"])
+        self.assertEqual([n.name for n in nodes[-1].children], ["HISTORY 001"])
+        self.assertEqual(len(nodes[-1].children[0].tracks), len(unique_tracks(plain)))
+        self.assertEqual([n.name for n in without_history(nodes)], [n.name for n in plain])
+        # saved in a project and read again, the folder is still known
+        saved = self.out.parent / "history.json"
+        project.save(str(saved), nodes, {})
+        self.assertEqual(without_history(project.read(str(saved))[0])[-1].name, plain[-1].name)
+
     def test_a_key_loaded_edited_and_exported_back_keeps_its_audio(self):
         self.run_export([self.a, self.b])
         audio = {p: p.read_bytes() for p in (self.out / "Contents").rglob("*.flac")}

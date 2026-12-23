@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.2.0
+# Version du fichier : 1.3.0
 # Fonction du fichier : Audio copy pipeline shared by every export: parallel copies, verification, Windows-safe file names and progress.
 
 from __future__ import annotations
@@ -71,12 +71,20 @@ class Report:
     freed: int = 0
     undeleted: list[str] = field(default_factory=list)
 
+# the longest extension kept whole when a name is cut, in characters after the dot
+EXT_LIMIT = 8
+
 # ----------------------------------------------------------
 # FAT32 friendly name, keeps the accents like rekordbox does
 def safe_name(s: str, limit: int = 0) -> str:
     s = _BAD.sub("_", s).strip().rstrip(". ")
     if limit and len(s) > limit:
         stem, ext = os.path.splitext(s)
+        # attention -> bug = "Dr. Dre & Snoop Dogg & ..." was read as the name "Dr" and an extension
+        # of 56 characters, kept whole: the name went over the limit. An extension is short and
+        # holds no space, anything else after a dot is part of the name
+        if len(ext) - 1 > EXT_LIMIT or " " in ext:
+            stem, ext = s, ""
         s = stem[: max(1, limit - len(ext))].rstrip(". ") + ext
     if s.split(".")[0].rstrip().upper() in _DEVICES:
         s = "_" + s

@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.2.0
+# Version du fichier : 1.3.0
 # Fonction du fichier : Regression tests for tag reading and writing defects found in review, using hand built tag atoms.
 
 import sqlite3
@@ -12,7 +12,7 @@ from unittest.mock import patch
 
 import numpy as np
 import soundfile as sf
-from djapp import sources, tagfile, tagwrite
+from djapp import sources, tagfile, tags, tagwrite
 from djapp.model import unique_tracks
 
 from tests.test_engine import beat_data, make_library, quick_cues, track_data
@@ -71,6 +71,25 @@ class ReviewTagTests(unittest.TestCase):
         tagwrite.write(str(path), {"title": "New", "artist": "Art"})
         tagged = tagfile.open_tagged(str(path))
         self.assertEqual((tagged.get("title"), tagged.get("artist")), ("New", "Art"))
+
+    # attention -> bug = the reader of the lists and the tag editor each had their own idea of these two files
+    def test_the_reader_and_the_writer_find_the_same_tags(self):
+        hdlr = atom(b"hdlr", bytes(8) + b"mdir" + bytes(13))
+        bare = atom(b"udta", atom(b"meta", hdlr + atom(b"ilst", self.item(b"\xa9nam", "Old"))))
+        late = atom(b"udta", atom(b"name", b"x")) + atom(b"udta", full(b"meta", atom(b"ilst", self.item(b"\xa9nam", "Old"))))
+        for udta in (bare, late):
+            path = str(self.mp4_with(udta))
+            self.assertEqual(tags.basic(path), {"title": "Old"})
+            self.assertEqual(tagfile.open_tagged(path).get("title"), "Old")
+
+    def test_a_cut_mp4_is_empty_not_an_exception(self):
+        whole = self.mp4_with(atom(b"udta", full(b"meta", atom(b"ilst", self.item(b"\xa9nam", "Old"))))).read_bytes()
+        path = self.root / "cut.m4a"
+        for n in range(0, len(whole), 3):
+            path.write_bytes(whole[:n])
+            self.assertIn(tags.basic(str(path)), ({}, {"title": "Old"}))
+            self.assertIsNone(tags.artwork(str(path)))
+            self.assertGreaterEqual(tags.rate(str(path)), 0)
 
     def test_the_second_udta_is_left_as_it_is(self):
         first = atom(b"udta", full(b"meta", atom(b"ilst", self.item(b"\xa9nam", "Old"))))

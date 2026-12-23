@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.2.0
+# Version du fichier : 1.3.0
 # Fonction du fichier : Floating read-only library window: track model with filtering and duplicate marking, drag to playlists.
 
 # floating, read-only library: preview a track, copy file URLs to a playlist
@@ -61,6 +61,7 @@ class LibraryModel(QAbstractTableModel):
         self.cfg = cfg
         self.tracks = []
         self.folded = []
+        self.sought = []
         self.groups: dict[str, int] = {}
 
     def rowCount(self, parent=None):
@@ -165,8 +166,19 @@ class LibraryModel(QAbstractTableModel):
             )
             for track in tracks
         ]
+        self.sought = [None] * len(tracks)
         self.groups = {}
         self.endResetModel()
+
+    # petite optimisation: the text a search is compared with was built again for every row at every letter typed.
+    # It is kept per row, and built again only when one of its four fields changed since (a tag edited in place)
+    def search_text(self, row) -> str:
+        track = self.tracks[row]
+        fields = (track.artist, track.title, track.album, track.path)
+        held = self.sought[row]
+        if held is None or held[0] != fields:
+            held = self.sought[row] = (fields, " ".join(fields).casefold())
+        return held[1]
 
     def set_groups(self, groups):
         self.beginResetModel()
@@ -188,9 +200,7 @@ class LibraryFilter(QSortFilterProxyModel):
         model = self.sourceModel()
         track = model.tracks[row]
         return (not self.only_duplicates or track.path in model.groups) and (
-            not self.query
-            or self.query
-            in f"{track.artist} {track.title} {track.album} {track.path}".casefold()
+            not self.query or self.query in model.search_text(row)
         )
 
     def update_filter(self, query, only_duplicates):

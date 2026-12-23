@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.2.0
+# Version du fichier : 1.3.0
 # Fonction du fichier : Runs unittest modules or test ids and prints one machine-readable result line per test.
 
 # runs unittest modules or test ids like `python -m unittest -v`, and adds one machine readable
@@ -8,6 +8,7 @@
 
 from __future__ import annotations
 
+import gc
 import json
 import sys
 import time
@@ -23,6 +24,12 @@ class Result(unittest.TextTestResult):
     def startTest(self, test):
         self.started = time.perf_counter()
         super().startTest(test)
+
+    # the collector of cycles is off in the tests (tests/conftest.py): it runs here, between two tests
+    def stopTest(self, test):
+        super().stopTest(test)
+        if gc.get_count()[0] >= gc.get_threshold()[0]:
+            gc.collect()
 
     def emit(self, test, status: str, text: str = ""):
         ms = round((time.perf_counter() - getattr(self, "started", time.perf_counter())) * 1000)
@@ -62,6 +69,7 @@ class Result(unittest.TextTestResult):
 # --------------------------------------------------
 def main(names: list[str]) -> int:
     sys.path.insert(0, str(ROOT))
+    gc.disable()
     try:
         import tests.conftest  # fonts of the offscreen platform  # noqa: F401
     except ImportError:

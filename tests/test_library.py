@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.2.0
+# Version du fichier : 1.3.0
 # Fonction du fichier : Checks the library scan, including recursive reading of music folders with real temporary audio files.
 
 import os
@@ -10,11 +10,13 @@ import tempfile
 import threading
 import unittest
 import wave
+from datetime import date
 from pathlib import Path
 from unittest.mock import patch
 
 from djapp import library
 from djapp.export.files import Cancelled
+from djapp.model import Track
 from djapp.sources.folder import natural
 
 
@@ -146,6 +148,26 @@ class LibraryTests(unittest.TestCase):
         with self.assertRaises(Cancelled):
             library.duplicates([str(self.root / "song2.wav"), str(self.root / "sub" / "song10.WAV")],
                                progress=lambda *_: cancel.set(), cancel=cancel)
+
+    def test_a_track_that_comes_into_the_collection_gets_the_day_it_came(self):
+        held = Track(path=os.path.abspath("held.mp3"))
+        same_file = Track(path=held.path)
+        new = Track(path=os.path.abspath("new.mp3"))
+        dated = Track(path=os.path.abspath("dated.mp3"), added="2019-05-04")
+        library.stamp([held, same_file, new, dated], [held])
+        self.assertEqual((held.added, same_file.added, dated.added), ("", "", "2019-05-04"))
+        self.assertEqual(new.added, date.today().isoformat())
+
+    def test_audio_of_a_format_that_is_not_added_is_counted(self):
+        (self.root / "sub" / "left.mp4").write_bytes(b"x")
+        (self.root / "other.MP4").write_bytes(b"x")
+        result = library.scan(str(self.root))
+        self.assertEqual(len(result.tracks), 2)
+        self.assertEqual(result.skipped, 2)
+        picked = library.collect([str(self.root / "other.MP4"), str(self.root / "ignore.txt"), str(self.root / "sub")])
+        self.assertEqual((len(picked.tracks), picked.skipped), (1, 2))
+        self.assertEqual(library.left_out_note(0), "")
+        self.assertEqual(library.left_out_note(2), "2 file(s) left out: only AAC, AIFF, FLAC, M4A, MP3, OGG, WAV are added.")
 
     def test_unreadable_subfolder_is_reported_not_silently_omitted(self):
         def walk(_root, onerror, followlinks):

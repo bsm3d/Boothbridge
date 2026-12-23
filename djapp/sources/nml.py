@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.2.0
+# Version du fichier : 1.3.0
 # Fonction du fichier : Reader for the Traktor collection.nml file, with a size limit and tolerant XML text cleaning.
 
 from __future__ import annotations
@@ -16,6 +16,7 @@ import defusedxml.ElementTree as ET
 from .. import keys
 from ..model import CUE, GRID, LOOP, Cue, Node, Track, playlists
 from ..mp3time import to_audio
+from ..i18n import tr
 from . import (
     MAX_CUES,
     MAX_NODES,
@@ -141,10 +142,12 @@ def location_key(loc: ET.Element) -> str:
     return loc.get("VOLUME", "") + loc.get("DIR", "") + loc.get("FILE", "")
 
 # ------------------------------------------------------------
+# attention -> bug = a network volume (\\NAS\music) was read as the name of a macOS disk: every track of a share came out
+# missing, and a collection written by the program for such a share did not read back
 def location_path(loc: ET.Element) -> str:
     vol = loc.get("VOLUME", "")
     rel = loc.get("DIR", "").replace("/:", "/") + loc.get("FILE", "")
-    if len(vol) == 2 and vol[1] == ":":
+    if (len(vol) == 2 and vol[1] == ":") or vol.startswith(("\\\\", "//")):
         return os.path.normpath(vol + rel)
     # macOS: VOLUME is the disk name, the boot disk is mounted on /
     ext = f"/Volumes/{vol}{rel}"
@@ -270,7 +273,7 @@ def read_stream(path: str, found: dict, cb, music_root: str, clean) -> list[Node
 
     # ------------------------------------------------------------
     def tick(fraction: float):
-        cb(10 + int(80 * fraction), f"Reading {len(by_key)} tracks")
+        cb(10 + int(80 * fraction), tr("Reading {n} tracks", n=len(by_key)))
 
     with Stream(path, clean, tick) as s:
         for event, el in s:
@@ -328,7 +331,7 @@ def read_stream(path: str, found: dict, cb, music_root: str, clean) -> list[Node
     # give them, else a collection read and written again lost them
     if by_key and not any(p.name.casefold() == ALL_TRACKS.casefold() for p in playlists(nodes)):
         nodes.append(Node("playlist", ALL_TRACKS, tracks=list(by_key.values())))
-    cb(100, f"{len(by_key)} tracks")
+    cb(100, tr("{n} tracks", n=len(by_key)))
     return nodes
 
 # ------------------------------------------------------------
@@ -339,7 +342,7 @@ def load(
     check_size(path)
     found = {}
     if music_root:
-        cb(5, "Scanning music folder...")
+        cb(5, tr("Scanning music folder..."))
         found = index_folder(music_root)
     try:
         return read_stream(path, found, cb, music_root, None)

@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.2.0
+# Version du fichier : 1.3.0
 # Fonction du fichier : Qt playlist details window with the player, a sortable track list, drag reorder and track properties.
 
 from __future__ import annotations
@@ -28,13 +28,13 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from .. import beatdetect, keys, tags
+from .. import beatdetect, keys, library, tags
 from ..export import nml
 from ..export.m3u import write_list
 from ..i18n import tr, trn
 from ..model import Node, Track
-from ..sources import AUDIO_EXT
-from ..sources.folder import tracks_from
+from ..sources import AUDIO_EXT, locate
+from ..sources.folder import left_out_count, tracks_from
 from . import cuehistory, theme
 from .player import Engine, Player, clock
 from .tageditor import TagEditor as Properties
@@ -92,8 +92,23 @@ def track_identity(t: Track) -> tuple[str, str] | None:
         return "path", os.path.normcase(os.path.abspath(t.path))
     return None
 
+# the tracks of a list, each one once: the copy highest in the list stays. What stays, and how many go
+def without_duplicates(tracks: list[Track]) -> tuple[list[Track], int]:
+    seen, kept = set(), []
+    for t in tracks:
+        identity = track_identity(t)
+        if identity is not None:
+            if identity in seen:
+                continue
+            seen.add(identity)
+        kept.append(t)
+    return kept, len(tracks) - len(kept)
+
 # --------------------------------------------
 # match tracks by ID or path; collections do not always use the same identity
+PLACE = Qt.UserRole + 1  # on a row of the track list: its place in the playlist
+
+
 def track_identities(t: Track) -> list[tuple[str, str]]:
     found = []
     if t.audio_id:
@@ -243,7 +258,7 @@ class PlaylistWindow(QWidget):
         # playlist, ID tag and cue edits, oldest first
         self.undo_stack: list[tuple] = []
         self.redo_stack: list[tuple] = []
-        self.edits: dict[int, int] = {}
+        self.edits: dict[Track, int] = {}
         self.detect_job = None
         # open Cue Editors by track, one each
         self.cue_editors: dict[int, Timeline] = {}
@@ -255,7 +270,10 @@ class PlaylistWindow(QWidget):
         self._initial_tracks = [(track, copy.deepcopy(track)) for track in node.tracks]
         self.root = music_root
         # petite optimisation: where each track is, one stat per track per window and not per keystroke
-        self.where: dict[int, str] = {}
+        # attention -> bug = this cache and the edit counts above were keyed by id(track): a track freed by a dropped
+        # redo step gave its address to a new one, which was then played, tagged, analysed and sent to the Recycle
+        # Bin as the file of the dead one. The track itself is the key, which also keeps it alive
+        self.where: dict[Track, str] = {}
         self.sort_col, self.sort_desc = -1, False
         self.setWindowTitle(tr("Details: {name}", name=node.name))
         self.resize(1200, 560)
@@ -491,7 +509,7 @@ class PlaylistWindow(QWidget):
                 tr("Clear the sort and the filter (click #) to reorder with the keyboard")
             )
             return
-        chosen = {id(t) for t in self.chosen()}
+        chosen = set(self.chosen_places())
         tracks = list(self.node.tracks)
         if not chosen:
             return
@@ -499,12 +517,10 @@ class PlaylistWindow(QWidget):
         moved = False
         for i in rng:
             j = i + delta
-            if (
-                id(tracks[i]) in chosen
-                and 0 <= j < len(tracks)
-                and id(tracks[j]) not in chosen
-            ):
+            if i in chosen and 0 <= j < len(tracks) and j not in chosen:
                 tracks[i], tracks[j] = tracks[j], tracks[i]
+                chosen.remove(i)
+                chosen.add(j)
                 moved = True
         if not moved:
             return
@@ -512,7 +528,7 @@ class PlaylistWindow(QWidget):
         first = None
         for i in range(self.table.topLevelItemCount()):
             it = self.table.topLevelItem(i)
-            if id(it.data(0, Qt.UserRole)) in chosen:
+            if it.data(0, PLACE) in chosen:
                 it.setSelected(True)
                 first = first or it
         if first is not None:
@@ -535,25 +551,21 @@ class PlaylistWindow(QWidget):
     # ---- data
 
     def resolve(self, t: Track) -> str:
-        p = self.where.get(id(t))
+        p = self.where.get(t)
         if p is None:
-            p = self.where[id(t)] = self.locate(t)
+            p = self.where[t] = self.locate(t)
         return p
 
     def locate(self, t: Track) -> str:
-        if t.path and os.path.isfile(t.path):
-            return t.path
-        if self.root and t.path:
-            alt = os.path.join(self.root, os.path.basename(t.path))
-            if os.path.isfile(alt):
-                return alt
-        return ""
+        return locate(t.path, self.root)
 
-    def rows(self) -> list[Track]:
+    # attention -> bug = a track listed twice (A, B, A) was one track for the list: the same "#" on both rows, and Del or
+    # Alt+Up on one row took both. The rows shown come with their place in the playlist, and the selection works on places
+    def placed(self) -> list[tuple[int, Track]]:
         q = self.search.text().lower().strip()
         tracks = [
-            t
-            for t in self.node.tracks
+            (i, t)
+            for i, t in enumerate(self.node.tracks)
             if not q or q in f"{t.artist} {t.title} {t.album}".lower()
         ]
         if self.sort_col >= 0:
@@ -571,10 +583,13 @@ class PlaylistWindow(QWidget):
                 C_ALSO: lambda t: len(self.also_in(t)),
             }.get(self.sort_col)
             if kf:
-                tracks.sort(key=kf, reverse=self.sort_desc)
+                tracks.sort(key=lambda row: kf(row[1]), reverse=self.sort_desc)
             elif self.sort_desc:
                 tracks.reverse()
         return tracks
+
+    def rows(self) -> list[Track]:
+        return [t for _place, t in self.placed()]
 
     # ----------------------------------------------------
     def index_others(self):
@@ -608,15 +623,14 @@ class PlaylistWindow(QWidget):
         self.table.setUpdatesEnabled(False)
         self.table.clear()
         fmt = self.key_btn.text()
-        order = {id(t): i for i, t in enumerate(self.node.tracks)}
         items, sel = [], None
         red, colors = QColor(theme.RED), {}
-        for t in self.rows():
+        for place, t in self.placed():
             elsewhere = self.also_in(t)
             it = QTreeWidgetItem(
                 [
                     "",
-                    str(order[id(t)] + 1),
+                    str(place + 1),
                     t.artist,
                     t.title,
                     keys.name(t.key, fmt),
@@ -631,6 +645,7 @@ class PlaylistWindow(QWidget):
                 ]
             )
             it.setData(0, Qt.UserRole, t)
+            it.setData(0, PLACE, place)
             it.setData(C_ALSO, Qt.UserRole, len(elsewhere))
             if elsewhere:
                 it.setToolTip(C_ALSO, tr("Also in: {names}", names=", ".join(elsewhere)))
@@ -677,8 +692,19 @@ class PlaylistWindow(QWidget):
     # ----------------------------------------------------
     # the selected tracks, in the order of the playlist
     def chosen(self) -> list[Track]:
-        ids = {id(it.data(0, Qt.UserRole)) for it in self.table.selectedItems()}
-        return [t for t in self.node.tracks if id(t) in ids]
+        return [self.node.tracks[i] for i in self.chosen_places()]
+
+    # The places in the playlist of the selected rows, in order. A row whose place no longer holds its track (the list
+    # changed under the table) is looked for by the track itself, as before
+    def chosen_places(self) -> list[int]:
+        tracks, places = self.node.tracks, set()
+        for it in self.table.selectedItems():
+            t, i = it.data(0, Qt.UserRole), it.data(0, PLACE)
+            if isinstance(i, int) and 0 <= i < len(tracks) and tracks[i] is t:
+                places.add(i)
+            else:
+                places.update(k for k, x in enumerate(tracks) if x is t)
+        return sorted(places)
 
     def summary(self):
         sel = self.chosen()
@@ -770,27 +796,15 @@ class PlaylistWindow(QWidget):
         self.edited.emit()
 
     def remove(self):
-        gone = {id(t) for t in self.chosen()}
+        gone = set(self.chosen_places())
         if not gone:
             return
-        self.change_tracks([t for t in self.node.tracks if id(t) not in gone])
+        self.change_tracks([t for i, t in enumerate(self.node.tracks) if i not in gone])
 
     # ----------------------------------------------------
     def remove_duplicates(self):
-        seen = set()
-        duplicates = []
-        retained = []
-        for t in self.node.tracks:
-            identity = track_identity(t)
-            if identity is None:
-                retained.append(t)
-                continue
-            if identity in seen:
-                duplicates.append(t)
-            else:
-                seen.add(identity)
-                retained.append(t)
-        if not duplicates:
+        retained, gone = without_duplicates(self.node.tracks)
+        if not gone:
             self.count.setText(tr("No duplicate tracks found"))
             return
         answer = QMessageBox.question(
@@ -799,7 +813,7 @@ class PlaylistWindow(QWidget):
             tr(
                 "Remove {n} duplicate track(s)? "
                 "The copy with the lowest playlist number will be kept.",
-                n=len(duplicates),
+                n=gone,
             ),
             QMessageBox.Yes | QMessageBox.No,
             QMessageBox.No,
@@ -808,7 +822,7 @@ class PlaylistWindow(QWidget):
             return
         self.change_tracks(retained)
         self.count.setText(
-            tr("Removed {n} duplicate track(s)", n=len(duplicates))
+            tr("Removed {n} duplicate track(s)", n=gone)
         )
 
     # ----------------------------------------------------
@@ -1062,9 +1076,9 @@ class PlaylistWindow(QWidget):
     def sync_cues(self, push: bool = True):
         for t in self.node.tracks:
             now = cuehistory.edits(t)
-            if now != self.edits.get(id(t), 0) and push and now > 0:
+            if now != self.edits.get(t, 0) and push and now > 0:
                 self.push(("cue", t))
-            self.edits[id(t)] = now
+            self.edits[t] = now
 
     def refresh_history(self):
         self.undo_button.setEnabled(bool(self.undo_stack))
@@ -1323,7 +1337,7 @@ class PlaylistWindow(QWidget):
         t = entry[1]
         if not (cuehistory.redo if redo else cuehistory.undo)(t):
             return False
-        self.edits[id(t)] = cuehistory.edits(t)
+        self.edits[t] = cuehistory.edits(t)
         if t is self.player.track:
             self.player.refresh_meta()
             self.player.refresh_pads()
@@ -1404,15 +1418,38 @@ class PlaylistWindow(QWidget):
             if t.path
         }
         new = []
-        for t in tracks_from(paths):
+        read = self.known(tracks_from(paths))
+        for t in read:
             k = os.path.normcase(os.path.abspath(t.path))
             if k not in have:
                 have.add(k)
                 new.append(t)
-        if not new:
-            return
-        self.loader.prefetch([p for p in map(self.resolve, new) if p])
-        self.change_tracks(self.node.tracks + new)
+        if new:
+            library.stamp(new, [t for n in self.others() for t in n.tracks])
+            self.loader.prefetch([p for p in map(self.resolve, new) if p])
+            self.change_tracks(self.node.tracks + new)
+        self.say_left_out(paths, len(read), len(new))
+
+    # attention -> bug = files that were not added (already in the playlist, or a format that is not taken) said
+    # nothing: the drop looked like it did not work
+    def say_left_out(self, paths: list[str], read: int, added: int):
+        notes = []
+        if read > added:
+            notes.append(tr("{n} file(s) already in the playlist.", n=read - added))
+        notes.append(library.left_out_note(left_out_count(paths)))
+        if any(notes):
+            self.count.setText(" ".join(n for n in notes if n))
+
+    # attention -> bug = a file the collection already holds, added with Add files or dropped from Explorer, came in as a
+    # second blank track (no tempo, no grid, no cue): its edits never reached the track of the collection and an export
+    # wrote the file twice. Each track read from a file gives way to the one the playlists hold for the same file
+    def known(self, tracks: list[Track]) -> list[Track]:
+        held: dict[str, Track] = {}
+        for other in self.others():
+            for t in other.tracks:
+                if t.path:
+                    held.setdefault(os.path.normcase(os.path.abspath(t.path)), t)
+        return [held.get(os.path.normcase(os.path.abspath(t.path)), t) if t.path else t for t in tracks]
 
     # ----------------------------------------------------
     # the selection when several tracks are selected, else the whole playlist

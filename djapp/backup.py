@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.2.0
+# Version du fichier : 1.3.0
 # Fonction du fichier : Builds and verifies portable ZIP backups of a project, checking entries and sizes before replacing the destination.
 
 from __future__ import annotations
@@ -19,6 +19,7 @@ from pathlib import Path, PurePosixPath
 
 from .export.manifest import Cancelled, write_atomic
 from .sources import index_folder, project, relocate
+from .i18n import tr
 
 MAX_ENTRIES = 100_000
 MAX_EXPANDED = 1 << 40
@@ -159,7 +160,7 @@ def verify(path: str, progress=None, cancel=None) -> str:
             done += len(block)
             if progress:
                 progress(
-                    min(100, done * 100 // max(1, size)), "Verifying archive SHA-256"
+                    min(100, done * 100 // max(1, size)), tr("Verifying archive SHA-256")
                 )
     if digest.hexdigest() != match[1].lower():
         raise ValueError(
@@ -301,7 +302,7 @@ def restore(path: str, destination: str, progress=None, cancel=None) -> str:
                         done += len(block)
                         cb(
                             min(99, 25 + done * 74 // max(1, total)),
-                            f"Restoring {entry.filename}",
+                            tr("Restoring {name}", name=entry.filename),
                         )
                 if written != entry.file_size:
                     raise ValueError(f"ZIP entry size mismatch: {entry.filename}")
@@ -321,7 +322,7 @@ def restore(path: str, destination: str, progress=None, cancel=None) -> str:
             raise OSError("The ZIP changed during restoration")
         check()
         staging.rename(target)
-        cb(100, "Backup restored")
+        cb(100, tr("Backup restored"))
         return str(target / "project.json")
     finally:
         if staging.exists():
@@ -350,7 +351,7 @@ def create(path: str, document: dict, progress=None, cancel=None) -> dict:
             raise Cancelled()
 
     check()
-    cb(0, "Checking backup audio files")
+    cb(0, tr("Checking backup audio files"))
     root = str(doc["settings"].get("music_root") or "")
     found = None
     files = {}
@@ -410,7 +411,7 @@ def create(path: str, document: dict, progress=None, cancel=None) -> dict:
                         processed += len(block)
                         cb(
                             min(70, processed * 70 // max(1, total)),
-                            f"Backing up {os.path.basename(source)}",
+                            tr("Backing up {name}", name=os.path.basename(source)),
                         )
                     after = os.fstat(src.fileno())
                 current = os.stat(source)
@@ -482,7 +483,7 @@ def create(path: str, document: dict, progress=None, cancel=None) -> dict:
                         checked += len(block)
                         cb(
                             min(99, 70 + checked * 29 // max(1, total)),
-                            "Verifying ZIP backup",
+                            tr("Verifying ZIP backup"),
                         )
                 if (
                     entry.filename in hashes
@@ -492,7 +493,7 @@ def create(path: str, document: dict, progress=None, cancel=None) -> dict:
         check()
         with temp.open("r+b") as stream:
             os.fsync(stream.fileno())
-        cb(99, "Computing archive SHA-256")
+        cb(99, tr("Computing archive SHA-256"))
         digest = hashlib.sha256()
         with temp.open("rb") as stream:
             while block := stream.read(4 << 20):
@@ -508,7 +509,7 @@ def create(path: str, document: dict, progress=None, cancel=None) -> dict:
             raise OSError(
                 f"The ZIP was created at {target}, but its SHA-256 file could not be saved: {e}"
             ) from e
-        cb(100, "ZIP backup completed")
+        cb(100, tr("ZIP backup completed"))
         return {
             "path": str(target),
             "audio": len(files),

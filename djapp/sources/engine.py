@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.2.0
+# Version du fichier : 1.3.0
 # Fonction du fichier : Reader for Denon Engine DJ libraries (m.db), opened read-only, with tracks, playlists and performance data blobs.
 
 # Reads Engine Library/Database2/m.db, opened read only (Denon documents it for third-party tools). Engine Prime 1.x libraries (m.db and p.db) are not read.
@@ -19,7 +19,9 @@ from pathlib import Path
 
 from .. import keys
 from ..model import CUE, LOOP, Cue, Node, Track
-from . import Progress, num, relocator, sqlite_uri, unix_date
+from ..mp3time import from_engine
+from . import Progress, note_lead, num, relocator, sqlite_uri, unix_date
+from ..i18n import tr
 
 log = logging.getLogger(__name__)
 
@@ -402,7 +404,7 @@ def load(
         raise ValueError(f"{os.path.basename(path)} is not an Engine library")
     if db.stat().st_size > MAX_DB:
         raise ValueError(f"{db.name} is too large to be an Engine library")
-    cb(5, f"Reading {db.name}...")
+    cb(5, tr("Reading {name}...", name=db.name))
     con = connect(db)
     try:
         return read_library(con, db, music_root, cb)
@@ -490,19 +492,21 @@ def read_library(
                 apply_performance(t, blob)
             except (ValueError, struct.error, OverflowError):
                 damaged += 1
+        note_lead(t)
+        from_engine(t)
         tracks[row["id"]] = t
         origin_uuid = text(col(row, "originDatabaseUuid"))
         origin_id = col(row, "originTrackId")
         if origin_uuid and isinstance(origin_id, (int, float)) and finite(origin_id):
             by_origin[(origin_uuid, int(origin_id))] = row["id"]
         if n % 500 == 0:
-            cb(10 + int(60 * n / total), f"{n} tracks")
+            cb(10 + int(60 * n / total), tr("{n} tracks", n=n))
     if damaged:
         log.warning(
             "%d tracks of the Engine library have cue or grid data that could not be read",
             damaged,
         )
-    cb(75, f"{len(tracks)} tracks")
+    cb(75, tr("{n} tracks", n=len(tracks)))
 
     def resolve(database: str, track_id: int) -> Track | None:
         if (database, track_id) in by_origin:
@@ -570,7 +574,7 @@ def read_library(
             roots.append(Node("playlist", text(r["title"]), tracks=mine))
     if tracks:
         roots.append(Node("playlist", "All tracks", tracks=list(tracks.values())))
-    cb(100, f"{len(tracks)} tracks")
+    cb(100, tr("{n} tracks", n=len(tracks)))
     return roots
 
 def apply_performance(t: Track, blob: sqlite3.Row):

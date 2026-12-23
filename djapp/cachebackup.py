@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.2.0
+# Version du fichier : 1.3.0
 # Fonction du fichier : Backs up and restores the analysis cache (ANLZ files and waveforms) as a verified ZIP with a manifest.
 
 from __future__ import annotations
@@ -26,6 +26,7 @@ from .backup import verify as check_sidecar
 from .export.cdj.usb import ANLZ_VERSION
 from .export.files import Cancelled
 from .export.manifest import write_atomic
+from .i18n import tr
 
 MANIFEST = "cache_manifest.json"
 FORMAT = "boothbridge-cache"
@@ -135,7 +136,7 @@ def clear(cache, progress=None, cancel=None) -> Result:
             res.failed.append(f"{name}: {e.strerror or e}")
         else:
             res.files += 1
-        report(i * 100 // len(found), "Clearing the cache")
+        report(i * 100 // len(found), tr("Clearing the cache"))
     return res
 
 def digest_of(path, check) -> str:
@@ -181,7 +182,7 @@ def create(cache, dest, progress=None, cancel=None) -> Result:
                         check()
                         out.write(block)
                         done += len(block)
-                        report(done * 90 // total, "Saving the analyses")
+                        report(done * 90 // total, tr("Saving the analyses"))
                 saved += 1
             if not saved:
                 raise OSError("No cache file could be read:\n" + "\n".join(failed[:5]))
@@ -201,7 +202,7 @@ def create(cache, dest, progress=None, cancel=None) -> Result:
             read_all(
                 temp,
                 check,
-                lambda pct: report(90 + pct * 7 // 100, "Checking the archive"),
+                lambda pct: report(90 + pct * 7 // 100, tr("Checking the archive")),
             )
         except UNREADABLE as e:
             if not is_damage(e):
@@ -210,7 +211,7 @@ def create(cache, dest, progress=None, cancel=None) -> Result:
         check()
         with temp.open("r+b") as f:
             os.fsync(f.fileno())
-        report(97, "Computing the checksum")
+        report(97, tr("Computing the checksum"))
         checksum = digest_of(temp, check)
         check()
         side = str(target) + ".sha256"
@@ -230,7 +231,7 @@ def create(cache, dest, progress=None, cancel=None) -> Result:
             raise OSError(
                 f"The ZIP was saved as {target}, but its .sha256 file could not be written: {e}"
             ) from e
-        report(100, "Done")
+        report(100, tr("Done"))
         return Result(
             path=str(target),
             files=saved,
@@ -384,13 +385,13 @@ def verify(path, progress=None, cancel=None) -> Result:
     declared(path)
     try:
         note = read_all(
-            path, check, lambda pct: report(50 + pct // 2, "Checking the archive")
+            path, check, lambda pct: report(50 + pct // 2, tr("Checking the archive"))
         )
     except UNREADABLE as e:
         if not is_damage(e):
             raise
         raise ValueError(f"The ZIP is damaged: {e}") from e
-    report(100, "Done")
+    report(100, tr("Done"))
     return Result(
         path=path, files=note["files"], size=os.path.getsize(path), sidecar=side
     )
@@ -439,7 +440,7 @@ def restore(path, cache, progress=None, cancel=None) -> Result:
                     "so they were not restored."
                 )
             if not todo:
-                report(100, "Done")
+                report(100, tr("Done"))
                 return res
             need = sum(info.file_size for info, _name in todo)
             cache.mkdir(parents=True, exist_ok=True)
@@ -464,7 +465,7 @@ def restore(path, cache, progress=None, cancel=None) -> Result:
                             dst.write(block)
                             done += len(block)
                             report(
-                                20 + done * 75 // max(1, need), "Restoring the analyses"
+                                20 + done * 75 // max(1, need), tr("Restoring the analyses")
                             )
                     if written != info.file_size:
                         raise ValueError(
@@ -484,5 +485,5 @@ def restore(path, cache, progress=None, cancel=None) -> Result:
         if not is_damage(e):
             raise
         raise ValueError(f"The ZIP is damaged: {e}") from e
-    report(100, "Done")
+    report(100, tr("Done"))
     return res

@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.2.0
+# Version du fichier : 1.3.0
 # Fonction du fichier : Checks batch tempo detection over several tracks, including the threads it uses and its timing.
 
 import os
@@ -8,6 +8,7 @@ import tempfile
 import threading
 import time
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from unittest.mock import patch
 
@@ -150,6 +151,38 @@ class BatchDetectTests(unittest.TestCase):
         cancel.set()
         with self.assertRaises(Cancelled):
             beatdetect.analyze_many([(1, "audio")], cancel=cancel)
+
+    # a batch of four tracks or more is shared between processes (threads here, the same code)
+    def test_a_shared_batch_gives_each_track_its_result_in_the_order_given(self):
+        def fake(path, *_args, **_kwargs):
+            # the first track ends last
+            time.sleep(0.2 if path == "p0" else 0.0)
+            if path == "p2":
+                raise ValueError("bad audio")
+            return beatdetect.BeatResult(120 + int(path[1:]), 50, 0.9)
+
+        items = [(f"k{n}", f"p{n}") for n in range(6)]
+        said = []
+        with (
+            patch.object(beatdetect, "ProcessPoolExecutor", ThreadPoolExecutor),
+            patch.object(beatdetect, "analyze", fake),
+            patch.object(beatdetect.os, "cpu_count", return_value=8),
+        ):
+            found = beatdetect.analyze_many(items, lambda percent, message: said.append((percent, message)), workers=3)
+            self.assertEqual([key for key, _result in found], [f"k{n}" for n in range(6)])
+            self.assertEqual(found[2], ("k2", "bad audio"))
+            self.assertEqual([r.bpm for _key, r in found if not isinstance(r, str)], [120, 121, 123, 124, 125])
+            self.assertEqual(said[0], (0, "Analysing: 0 of 6 done, 6 left"))
+            self.assertIn((100, "Analysing: 6 of 6 done, 0 left"), said)
+            self.assertEqual(said[-1], (100, "Done"))
+            # a small batch, or one worker, runs here one track after the other
+            with patch.object(beatdetect, "analyze_shared", side_effect=AssertionError("shared")):
+                beatdetect.analyze_many(items[:3], workers=3)
+                beatdetect.analyze_many(items, workers=1)
+            cancel = threading.Event()
+            cancel.set()
+            with self.assertRaises(Cancelled):
+                beatdetect.analyze_many(items, cancel=cancel, workers=3)
 
 
 if __name__ == "__main__":

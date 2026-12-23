@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.2.0
+# Version du fichier : 1.3.0
 # Fonction du fichier : Reads a folder of music as it is, turning audio folders into playlists with tags as the metadata.
 
 # audio folders become playlists; parent folders keep their hierarchy.
@@ -16,7 +16,8 @@ import re
 from .. import keys, tags
 from ..model import Node, Track
 from ..mp3time import to_audio
-from . import Progress, is_audio, is_link, num, walk
+from . import Progress, is_audio, is_link, left_out, num, walk
+from ..i18n import tr
 
 BPM_RANGE = (40.0, 300.0)
 log = logging.getLogger(__name__)
@@ -68,6 +69,16 @@ def tracks_from(paths: list[str]) -> list[Track]:
             out.append(make_track(p))
     return out
 
+# the files of dropped or picked paths that hold audio in a format that is not added
+def left_out_count(paths: list[str]) -> int:
+    n = 0
+    for p in paths:
+        if os.path.isdir(p):
+            n += sum(1 for _d, _dirs, files in walk(p) for name in files if left_out(name))
+        elif left_out(os.path.basename(p)) and os.path.isfile(p):
+            n += 1
+    return n
+
 def count_audio(root: str) -> int:
     return sum(1 for _, _, files in walk(root) for f in files if is_audio(f))
 
@@ -82,7 +93,7 @@ def load(
         nonlocal total, directories
         directories += 1
         if progress and (directories == 1 or directories % 100 == 0):
-            progress(0, f"Scanning folders: {directories}")
+            progress(0, tr("Scanning folders: {n}", n=directories))
         files, subs = [], []
         try:
             with os.scandir(d) as scan:
@@ -117,8 +128,8 @@ def load(
             done += 1
             if progress and done % 25 == 0:
                 progress(
-                    min(99, 100 * done // max(1, total)), f"Reading tags {done}/{total}"
+                    min(99, 100 * done // max(1, total)), tr("Reading tags {done}/{total}", done=done, total=total)
                 )
     if progress:
-        progress(100, f"{done} tracks")
+        progress(100, tr("{n} tracks", n=done))
     return [root] if root is not None else []

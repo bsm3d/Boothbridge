@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.2.0
+# Version du fichier : 1.3.0
 # Fonction du fichier : M3U8 playlist export, one file per playlist with folders kept as folders.
 
 from __future__ import annotations
@@ -13,6 +13,7 @@ from .common import NAME_LIMIT, copy_tracks, folder_name, start, where
 from .files import Planner, Report, safe_name
 from .fit import fit, text
 from .manifest import Manifest, sha256_bytes, write_atomic
+from ..i18n import tr
 
 def line(s: str) -> str:
     return text(s, 32767).replace("\r", " ").replace("\n", " ")
@@ -94,11 +95,11 @@ def export(
             out,
             rep,
             verify,
-            lambda i, n, info="": cb(90 * i // n, f"Copying audio files {i}/{n} {info}".strip()),
+            lambda i, n, info="": cb(90 * i // n, tr("Copying audio files {i}/{n} {info}", i=i, n=n, info=info).strip()),
             cancel,
             man,
         )
     # relative paths only make sense when the audio travels with the playlists
     n = walk(nodes, os.path.join(out, "Playlists"), moved, copy, Planner(), man)
-    cb(100, f"{n} playlists written")
+    cb(100, tr("{n} playlists written", n=n))
     return rep

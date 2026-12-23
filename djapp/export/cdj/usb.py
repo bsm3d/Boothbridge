@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.2.0
+# Version du fichier : 1.3.0
 # Fonction du fichier : Drives a full export to a USB key for CDJ players: audio copy, analysis files, artwork, export.pdb and checksums, in order.
 
 # Order matters: audio first, analysis and pictures next, export.pdb last.
@@ -36,6 +36,7 @@ from ..files import (
 from ..fit import fit
 from ..manifest import Manifest, sha256_bytes, write_atomic, write_direct
 from . import anlz, keymerge, pdbwrite, reference, settingsread, validate
+from ...i18n import tr
 
 log = logging.getLogger(__name__)
 
@@ -73,7 +74,15 @@ def usb_path(t: Track, plan: Planner, root: str = "") -> str:
         existing = os.path.join(root, candidate)
         return not os.path.lexists(existing) or same_content(t.path, existing)
 
-    return "/" + plan.claim("Contents/" + "/".join(parts), usable if root else None)
+    # attention -> bug = the file of the key, listed itself, took the name first: its copy on the
+    # computer then went to the key a second time as "name (2)". The very same recording, already
+    # there under the first name, shares it whoever took it
+    first = "Contents/" + "/".join(parts)
+    if root and first.lower() in plan.taken:
+        existing = os.path.join(root, first)
+        if os.path.lexists(existing) and same_content(t.path, existing):
+            return "/" + first
+    return "/" + plan.claim(first, usable if root else None)
 
 # ------------------------------------------------------------
 # a file already inside Contents on this key stays where it is
@@ -163,10 +172,30 @@ def cached(
 # runs in a worker process
 # attention -> bug = the waveform started at the first decoded sample while the player, the cues and the grid count the
 # start of an MP3 too: it was drawn 51 ms early
-def anlz_job(t: Track, usb: str) -> tuple[bytes, bytes]:
-    from ...analysis import Audio
+# The third value says whether the audio could be read (true where nothing here reads audio)
+def anlz_job(t: Track, usb: str) -> tuple[bytes, bytes, bool]:
+    from ... import analysis
 
-    return anlz.build(t, usb, Audio(t.path, lead=lead_seconds(t.path)))
+    audio = analysis.Audio(t.path, lead=lead_seconds(t.path))
+    return (*anlz.build(t, usb, audio), audio.ok or not analysis.HAVE_AUDIO)
+
+# runs in a worker process: the pair goes to the cache as soon as it is built, and nothing of it comes back
+# attention -> bug = the pairs came back to the export, which kept them until the audio was copied: a Cancel or a failed
+# write during the copy lost every analysis already made (the next export made them all again), and their bytes stayed
+# in memory for the whole copy
+# The analysis of a file that holds no audio stays out of the cache and comes back whole, as does a pair the cache
+# could not take (a full disk): the export goes on without the cache
+def analyse_to_cache(t: Track, usb: str, store: str, cache_id: str) -> tuple[bytes | None, bytes | None, bool]:
+    dat, ext, readable = anlz_job(t, usb)
+    if not readable:
+        return dat, ext, False
+    try:
+        # EXT last, an interruption never leaves half a pair in the cache
+        write_atomic(os.path.join(store, f"{cache_id}.DAT"), dat)
+        write_atomic(os.path.join(store, f"{cache_id}.EXT"), ext)
+    except OSError:
+        return dat, ext, True
+    return None, None, True
 
 # ------------------------------------------------------
 def put(path: str, data: bytes, man: Manifest | None):
@@ -271,6 +300,7 @@ def _square_jpeg(picture, side: int) -> bytes:
     )
     return buffer.getvalue()
 
+# None for a picture that cannot be used
 def _decode_picture(raw: bytes, audio_path: str):
     from PIL import Image
 
@@ -285,7 +315,10 @@ def _decode_picture(raw: bytes, audio_path: str):
             )
             return None
         return picture.convert("RGB")
-    except (OSError, ValueError, Image.DecompressionBombError) as err:
+    # attention -> bug = a cover damaged past its header raised what Pillow had for it (SyntaxError
+    # for a broken PNG chunk) and the whole export ended on a picture. A cover is optional:
+    # whatever its data raises, the track goes without it
+    except Exception as err:  # noqa: BLE001
         log.debug("artwork of %s: %s", audio_path, err)
         return None
 
@@ -383,6 +416,9 @@ class _Run:
     copied: int = 0
     copy_info: str = ""
     analysed: int = 0
+    # the analyses that ended, counted by the pool while the audio is copied
+    ready: int = 0
+    counting: threading.Lock = field(default_factory=threading.Lock)
     # the player settings chosen in the program, as reference.format_choices writes them
     player: str = ""
     # what the players show beside the track title (reference.SUB_COLUMNS), "" leaves the rows
@@ -410,6 +446,14 @@ class _Run:
         for t in unique_tracks(self.nodes):
             if present(t):
                 self.target[t.uid] = place(self.root, t, plan)
+        # attention -> bug = a file of the key listed twice (itself, and its copy on the computer)
+        # made two rows of the database for one file when the key is replaced. One track per
+        # file, the first met, as the merge with a key already does
+        places = [p.lower() for p in self.target.values()]
+        if len(set(places)) < len(places):
+            self.nodes, _ = keymerge.merge(
+                self.nodes, [], lambda t: self.target.get(t.uid, "").lower()
+            )
         self.nodes, self.rep.left_out, not_found = playable(self.nodes)
         self.rep.missing += not_found
 
@@ -521,14 +565,16 @@ class _Run:
     # analysis reads the original audio, never the copy, so both run side by side
     def show_progress(self):
         total_work = 2 * len(self.items)
-        finished = self.copied + self.analysed
+        # the analyses that ended while the audio is being copied count at once, they are put on the key after the copy
+        analysed = max(self.analysed, min(len(self.items), self.rep.cached + self.ready))
+        finished = self.copied + analysed
         info = ""
         if self.copy_info and self.copied < len(self.items):
             info = f" ({self.copy_info})"
         count = len(self.items)
         self.say(
             COPY_ANALYSE_PERCENT * finished // total_work,
-            f"Audio files: copied {self.copied}/{count}{info}, analysed {self.analysed}/{count}",
+            tr("Audio files: copied {copied}/{count}{info}, analysed {analysed}/{count}", copied=self.copied, count=count, info=info, analysed=analysed),
         )
 
     def on_copied(self, done, total, info=""):
@@ -548,13 +594,21 @@ class _Run:
         ]
         check_room(self.copies, 512 << 10)
 
+    # called by the pool, in a thread of its own, each time an analysis ends
+    def analysis_ended(self, future):
+        if not future.cancelled() and future.exception() is None:
+            with self.counting:
+                self.ready += 1
+
     def copy_and_analyse(self, store):
         self.analysed = self.rep.cached
         with ProcessPoolExecutor(self.worker_count()) as pool:
             futures = {
-                pool.submit(anlz_job, job.item.track, job.item.path): job
+                pool.submit(analyse_to_cache, job.item.track, job.item.path, str(store), job.cache_id): job
                 for job in self.pending
             }
+            for future in futures:
+                future.add_done_callback(self.analysis_ended)
             try:
                 self.rep.errors += copy_all(
                     self.copies, self.verify, self.cancel, self.on_copied, self.man
@@ -570,16 +624,29 @@ class _Run:
     def store_result(self, future, job: _Analysis, store):
         item = job.item
         try:
-            dat, ext = future.result()
+            dat, ext, readable = future.result()
         # whatever a worker raised goes in the export report
         except Exception as err:  # noqa: BLE001
             self.rep.errors.append(f"{item.track.title}: analysis failed ({err})")
             self.failed.add(id(item))
             return
+        if dat is None:
+            # the worker left the pair in the cache
+            hit = cached(store, job.cache_id, item.path)
+            if hit is None:
+                self.rep.errors.append(f"{item.track.title}: analysis failed (its files cannot be read back from the cache)")
+                self.failed.add(id(item))
+                return
+            dat, ext = hit
         put_anlz(self.root, item, dat, ext, self.man)
-        # EXT last, an interruption never leaves half a pair in the cache
-        write_atomic(str(store / f"{job.cache_id}.DAT"), dat)
-        write_atomic(str(store / f"{job.cache_id}.EXT"), ext)
+        # attention -> bug = a file that holds no audio (empty, text under an audio name) went to
+        # the key and into the database without a word. It is named, and its empty analysis
+        # stays out of the cache: the next export says it again
+        if not readable:
+            name = item.track.title or os.path.basename(item.track.path)
+            self.rep.errors.append(
+                f"{name}: its audio cannot be read, it has no waveform and may not play"
+            )
         self.analysed += 1
         self.show_progress()
 
@@ -617,13 +684,13 @@ class _Run:
 
     # ---- step 6
     def write_pictures(self, inherited: dict[int, int]):
-        self.say(PERCENT_ARTWORK, "Writing the cover pictures...")
+        self.say(PERCENT_ARTWORK, tr("Writing the cover pictures..."))
         keep_artwork(self.items, self.root, inherited, self.man)
         write_artwork(self.items, self.root, self.man, self.old is not None)
 
     # last, the old one is saved beside it first
     def write_database(self) -> tuple[str, bytes]:
-        self.say(PERCENT_DATABASE, "Writing the database (export.pdb)...")
+        self.say(PERCENT_DATABASE, tr("Writing the database (export.pdb)..."))
         db_folder = os.path.join(self.root, *DATABASE_DIRS)
         os.makedirs(db_folder, exist_ok=True)
         db_file = os.path.join(db_folder, DATABASE_FILE)
@@ -660,7 +727,7 @@ class _Run:
         return lists, plays
 
     def write_settings(self):
-        self.say(PERCENT_SETTINGS, "Writing the preference files...")
+        self.say(PERCENT_SETTINGS, tr("Writing the preference files..."))
         folder = os.path.join(self.root, PIONEER_DIR)
         reference.copy_settings(folder, self.player, self.display)
         chosen = reference.parse_choices(self.player)
@@ -702,7 +769,7 @@ class _Run:
         db_file, data = self.write_database()
         self.write_settings()
         self.record_checksums(db_file, data)
-        self.say(PERCENT_DONE, f"{len(self.items)} tracks exported")
+        self.say(PERCENT_DONE, tr("{n} tracks exported", n=len(self.items)))
         return self.rep
 
 # ------------------------------------------------------------------

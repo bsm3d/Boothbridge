@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.2.0
+# Version du fichier : 1.3.0
 # Fonction du fichier : Writes a standalone Mixxx library database (schema 39) with tracks, cues and playlists, never touching a Mixxx profile.
 
 # Never touches a Mixxx profile: it writes its own database in the export folder and refuses a folder that already holds one.
@@ -15,12 +15,14 @@ import sqlite3
 import threading
 import time
 
+from .. import tags
 from ..model import CUE, LOAD, LOOP, Node, Track
 from ..mp3time import mixxx_shift
 from .common import copy_tracks, start, where
 from .files import Report
 from .fit import NAME, fit, text
 from .manifest import Cancelled, Manifest, replace, sha256_file
+from ..i18n import tr
 
 DB_NAME = "mixxxdb.sqlite"
 SCHEMA_VERSION = 39
@@ -267,11 +269,22 @@ def color_of(c, default: int) -> int:
     # black is how Mixxx recognises an empty hot cue it throws away
     return int(m.group(1), 16) or default if m else default
 
+# The rate Mixxx counts the positions at: the one of the file. The header is read for every file that is not an MP3
+# (the rate of an MP3 is read in its header when the collection is opened): a project saved before the rate could be
+# "not known" still holds 44100 for those
+# attention -> bug = a Traktor collection gives no rate and 44100 stood for it: the cues of a WAV, AIFF or FLAC at
+# 48 kHz were written 8 % early, at 96 kHz at less than half their time
+def rate_of(t: Track) -> int:
+    known = t.samplerate
+    if not known or os.path.splitext(t.path)[1].lower() != ".mp3":
+        known = tags.rate(t.path) or known
+    return known or 44100
+
 # ----------------------------------------------------------------
 # hot cues and loops. Cues without a slot, other than a loop or the one main cue, have no
 # place in Mixxx and are left out
-def cue_rows(t: Track) -> list[tuple]:
-    per_ms = 2 * (t.samplerate or 44100) / 1000
+def cue_rows(t: Track, rate: int = 0) -> list[tuple]:
+    per_ms = 2 * (rate or rate_of(t)) / 1000
     shift = mixxx_shift(t)
     rows, slots, main = [], set(), False
     for c in sorted(t.cues, key=lambda c: (c.hotcue < 0, c.hotcue, c.start)):
@@ -328,6 +341,7 @@ def add_track(
     if loc in ids:
         return ids[loc]
     f = fit(t)
+    rate = rate_of(f)
     size = f.size
     try:
         size = os.path.getsize(path) or size
@@ -355,7 +369,7 @@ def add_track(
             text(f.comment, 1000).replace("\x00", ""),
             f.duration,
             f.bitrate,
-            f.samplerate or 44100,
+            rate,
             f.bpm,
             added,
             ext,
@@ -368,7 +382,7 @@ def add_track(
         ),
     )
     tid = cur.lastrowid
-    for row in cue_rows(f):
+    for row in cue_rows(f, rate):
         con.execute(
             "INSERT INTO cues (track_id, type, position, length, hotcue, label, color) "
             "VALUES (?, ?, ?, ?, ?, ?, ?)",
@@ -475,7 +489,7 @@ def export(
             out,
             rep,
             verify,
-            lambda i, n, info="": cb(10 * i // n, f"Copying audio files {i}/{n} {info}".strip()),
+            lambda i, n, info="": cb(10 * i // n, tr("Copying audio files {i}/{n} {info}", i=i, n=n, info=info).strip()),
             cancel,
             man,
         )
@@ -499,5 +513,5 @@ def export(
         raise
     if man:
         man.add(final, sha256_file(final))
-    cb(100, f"{n} playlists written")
+    cb(100, tr("{n} playlists written", n=n))
     return rep

@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.2.0
+# Version du fichier : 1.3.0
 # Fonction du fichier : Translations for the playlist details window and the ID tag editor.
 
 CATALOG = {
@@ -47,6 +47,7 @@ CATALOG = {
         "Missing: {path}": "Introuvable : {path}",
         "Edit ID tag metadata for {artist} - {title} (Ctrl+I)": "Modifier les métadonnées du tag ID de {artist} - {title} (Ctrl+I)",
         "ID Tag: {artist} - {title}": "Tag ID : {artist} - {title}",
+        "{n} file(s) already in the playlist.": "{n} fichier(s) déjà dans la playlist.",
         "{n} of {total} selected, {duration}": "{n} sur {total} sélectionnés, {duration}",
         "{n} track, {duration}": "{n} morceau, {duration}",
         "{n} tracks, {duration}": "{n} morceaux, {duration}",
@@ -121,7 +122,7 @@ CATALOG = {
         "Write displayed metadata to the source file, with a backup and confirmation": "Écrire les métadonnées affichées dans le fichier source, avec une sauvegarde et une confirmation",
         "Apply to project": "Appliquer au projet",
         "Applied to project and exports. The source audio was not modified.": "Appliqué au projet et aux exports. L'audio source n'a pas été modifié.",
-        "Writing needs an existing MP3, WAV, AIFF, FLAC, MP4/M4A or Ogg Vorbis file": "L'écriture demande un fichier MP3, WAV, AIFF, FLAC, MP4/M4A ou Ogg Vorbis existant",
+        "Writing needs an existing MP3, WAV, AIFF, FLAC, M4A or Ogg Vorbis file": "L'écriture demande un fichier MP3, WAV, AIFF, FLAC, M4A ou Ogg Vorbis existant",
         "Write audio tags": "Écrire les tags audio",
         "Stop the preview and release this audio file before writing tags.": "Arrêtez l'aperçu et libérez ce fichier audio avant d'écrire les tags.",
         "Write tags to source audio": "Écrire les tags dans l'audio source",
@@ -129,6 +130,7 @@ CATALOG = {
         "Writing tags on a copy; please wait...": "Écriture des tags sur une copie, veuillez patienter...",
         "Writing cancelled; the source file was not modified.": "Écriture annulée, le fichier source n'a pas été modifié.",
         "Audio tags written": "Tags audio écrits",
+        "Nothing to write: no tag of this track was changed in ID Tag.": "Rien à écrire : aucun tag de ce morceau n'a été modifié dans ID Tag.",
         "The file was written, but the project changed:\n{error}": "Le fichier a été écrit, mais le projet a changé :\n{error}",
         "Audio tags written, but project metadata was not applied: {error}": "Tags audio écrits, mais les métadonnées du projet n'ont pas été appliquées : {error}",
         "Audio tags written. Backup: {backup}": "Tags audio écrits. Sauvegarde : {backup}",

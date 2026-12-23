@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.2.0
+# Version du fichier : 1.3.0
 # Fonction du fichier : Qt cue timeline dialog for one track, where cues can be edited, moved and deleted, and the beat grid detected or set.
 
 from __future__ import annotations
@@ -35,6 +35,7 @@ from ..i18n import tr
 from ..model import CUE, FADE_IN, FADE_OUT, LOAD, LOOP, LOOP_BEATS, Cue, Track
 from . import cuehistory, theme
 from .metronome import MetronomeControls
+from .player import Player
 from .waveform import Loader
 from .worker import Job
 from .zoomwave import (
@@ -84,6 +85,8 @@ def parse_clock(s: str) -> float | None:
     return ms if math.isfinite(ms) else None
 
 COMPACT_BUTTON = "QPushButton { padding: 2px 10px; }"
+# how far the first beat can be put when the length of the track is not known: a day, in ms
+GRID_FREE = 86400000.0
 
 # ------------------------------------------------------------------
 # the zoomable wave of the track: the needle is the position cues are added at
@@ -101,6 +104,9 @@ class CueEdit(QDialog):
         self.setWindowTitle(tr("Edit cue"))
         f = QFormLayout(self)
         self.time = QLineEdit(clock(c.start).replace("--:--.-", "00:00.0"))
+        # attention -> bug = the time is shown to a tenth of a second: OK on the dialog, for a new name or another slot, put
+        # the cue on that tenth, up to 50 ms from where it was. The time is read only when it was typed again
+        self.time_shown = self.time.text()
         self.name = QLineEdit(c.name)
         self.slot = QComboBox()
         self.slot.addItems([tr("Memory")] + [tr("Hot {slot}", slot=x) for x in "ABCDEFGH"])
@@ -118,7 +124,7 @@ class CueEdit(QDialog):
 
     # ------------------------------------------------------------
     def apply(self, c: Cue, dur_ms: float):
-        ms = parse_clock(self.time.text())
+        ms = parse_clock(self.time.text()) if self.time.text() != self.time_shown else None
         if ms is not None:
             c.start = max(0.0, min(ms, dur_ms or ms))
         c.name = self.name.text()
@@ -169,7 +175,7 @@ class Timeline(QDialog):
         self.bpm_box.setSuffix(" BPM")
         self.bpm_box.setMinimumWidth(140)
         self.grid_box = QDoubleSpinBox()
-        self.grid_box.setRange(-1, max(0, t.duration * 1000, t.grid or 0))
+        self.grid_box.setRange(-1, self.grid_max())
         self.grid_box.setDecimals(3)
         self.grid_box.setSingleStep(1)
         self.grid_box.setSpecialValueText(tr("No beat grid"))
@@ -407,7 +413,7 @@ class Timeline(QDialog):
             f"{first}</span>"
         )
         if hasattr(self, "bpm_box"):
-            self.grid_box.setRange(-1, max(0, t.duration * 1000, t.grid or 0))
+            self.grid_box.setRange(-1, self.grid_max())
             self.bpm_box.setValue(max(0.0, t.bpm))
             self.grid_box.setValue(
                 min(t.grid, self.grid_box.maximum()) if t.grid is not None else -1
@@ -623,8 +629,32 @@ class Timeline(QDialog):
         if path == self.path and arr is not None:
             self.canvas.set_hi(arr)
 
+    # The length the player reads wins over the one of the tags, which can be wrong (a VBR MP3 without its header), as
+    # in the player: the wave, the cues and the needle follow the audio.
+    # attention -> bug = a tag of 46.4 s on 40 s of audio drew a cue of 30 s under the audio of 25.9 s
+    def set_length(self, ms: float):
+        c = self.canvas
+        if c.start == 0.0 and c.span == c.dur:
+            c.span = ms  # not zoomed: the whole track stays in view
+        c.dur = ms
+        c.update()
+        self.grid_box.setRange(-1, self.grid_max())
+
+    # how far the first beat can be put: the end of the track, no bound when its length is not known
+    # attention -> bug = a track with no length in its tags had a range of 0: a first beat detected at 100 ms was saved as 0
+    def grid_max(self) -> float:
+        dur = self.canvas.dur
+        return max(dur, self.t.grid or 0) if dur > 0 else GRID_FREE
+
+    # True when a player shows the file the engine plays: its buttons hold it
+    def held(self) -> bool:
+        return any(
+            isinstance(w, Player) and w.engine is self.engine and w.path == self.path
+            for w in QApplication.allWidgets()
+        )
+
     def playing_here(self) -> bool:
-        return self.engine is not None and self.engine.path == self.path
+        return self.engine is not None and bool(self.path) and self.engine.path == self.path
 
     def seek(self, ms: float):
         # only the cursor moves (the canvas holds it), the track follows when it already plays
@@ -640,6 +670,9 @@ class Timeline(QDialog):
         if self.loop is not self._shown_loop:
             self.refresh_cue_pads()
         if self.playing_here():
+            known = self.engine.a.duration()
+            if known > 0 and abs(known - self.canvas.dur) > 500:
+                self.set_length(float(known))
             pos = float(self.engine.a.position())
             if self.loop and pos >= self.loop.start + self.loop.length:
                 self.engine.seek(self.loop.start)
@@ -833,8 +866,11 @@ class Timeline(QDialog):
         d = CueEdit(c, self)
         if d.exec():
             cuehistory.mark(self.t)
+            was = c.start
             d.apply(c, self.t.duration * 1000)
-            c.start = self.cue_position(c.start)
+            # attention -> bug = with Snap on, renaming a cue or changing its colour moved its start to the nearest beat
+            if c.start != was:
+                c.start = self.cue_position(c.start)
             if c.hotcue >= 0:
                 self.t.cues = [x for x in self.t.cues if x is c or x.hotcue != c.hotcue]
             self.touched()
@@ -880,6 +916,10 @@ class Timeline(QDialog):
                     )
                 )
                 return
+        # attention -> bug = the editor of a track that no player shows starts it all the same: closed, the track went on
+        # playing with no button to stop it (for ever with a loop on). What only the editor holds stops with it
+        if self.path and self.playing_here() and not self.held():
+            self.engine.stop()
         self.follow.stop()
         QApplication.instance().removeEventFilter(self)
         self.loader.ready.disconnect(self.wave_ready)

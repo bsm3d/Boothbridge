@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.2.0
+# Version du fichier : 1.3.0
 # Fonction du fichier : Writes SHA-256 sums of release files in the line format read by sha256sum and most checking tools.
 
 # One line per file, 'hash *name', the format read by sha256sum -c and most checking tools

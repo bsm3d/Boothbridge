@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.2.0
+# Version du fichier : 1.3.0
 # Fonction du fichier : Translations for the music library, duplicate scan and CDJ key menus.
 
 CATALOG = {
@@ -36,6 +36,7 @@ CATALOG = {
         "{groups} exact duplicate group(s), {files} files. Nothing was deleted.": "{groups} groupe(s) de doublons exacts, {files} fichiers. Rien n'a été supprimé.",
         "{n} file(s) could not be checked.": "{n} fichier(s) n'ont pas pu être vérifiés.",
         "{n} file(s) could not be checked. See details; refresh after fixing them.": "{n} fichier(s) n'ont pas pu être vérifiés. Voir les détails; actualisez après les avoir corrigés.",
+        "{n} file(s) left out: only {formats} are added.": "{n} fichier(s) laissé(s) de côté : seuls les {formats} sont ajoutés.",
         "{shown} of {total} tracks | {files} exact duplicate files": "{shown} morceaux sur {total} | {files} fichiers en doublon exact",
     },
 }

@@ -1,11 +1,12 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.2.0
+# Version du fichier : 1.3.0
 # Fonction du fichier : Pytest setup that points the offscreen Qt platform at the Windows system fonts so layout tests match a real screen.
 
 # The offscreen Qt platform has no font database on Windows: every text measures about 2.4 times too wide, and layout tests see windows a user would not
 # Pointing it at the system fonts gives the widths Segoe UI really has
 
+import gc
 import os
 import tempfile
 
@@ -15,10 +16,21 @@ os.environ.setdefault("BOOTHBRIDGE_HOME", tempfile.mkdtemp(prefix="bb_home_"))
 if os.name == "nt" and os.environ.get("QT_QPA_PLATFORM", "offscreen") == "offscreen":
     os.environ.setdefault("QT_QPA_FONTDIR", os.path.join(os.environ.get("WINDIR", "."), "Fonts"))
 
+# attention -> bug = the collector of cycles of Python ran in whatever thread reached its count and destroyed Qt objects there:
+# a run of the tests died without a word now and then (djapp/ui/sweep.py). It is put off, and run between two tests
+gc.disable()
+
 
 # the thank you for the support page is a box that waits for a click: no test must meet it by chance,
 # the tests of the support link set the address themselves
 import pytest
+
+
+@pytest.fixture(autouse=True)
+def collect_between_tests():
+    yield
+    if gc.get_count()[0] >= gc.get_threshold()[0]:
+        gc.collect()
 
 
 @pytest.fixture(autouse=True)

@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.2.0
+# Version du fichier : 1.3.0
 # Fonction du fichier : Main window of the program with its menus, playlist tree, export and CDJ key actions, and drag and drop of sources.
 
 from __future__ import annotations
@@ -38,14 +38,15 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from .. import APP_NAME, VERSION, autosave, backup, export, settings, sources
+from .. import APP_NAME, VERSION, autosave, backup, export, library, settings, sources
 from ..brand import SUPPORT_URL
 from .. import drives
 from ..export import manifest
+from ..export.cdj.pdbwrite import formats_of, untyped
 from ..export.files import Cancelled, Report
 from ..i18n import tr
 from ..i18n import trn
-from ..model import Node, detach, playlists, prune, unique_tracks
+from ..model import Node, detach, playlists, prune, unique_tracks, without_history
 from ..sources import project
 from . import formatbox, support, theme, worker
 from .audiocheck import AudioCheck
@@ -214,6 +215,7 @@ class MainWindow(QMainWindow):
         self.rerun: tuple | None = None  # an export to start again once the job is over
         self.key_only = False  # the next load must be a key (File > Open a CDJ USB key)
         self.key_prev = None  # the Source text to put back when that load fails
+        self.src_prev = None  # the same, for a file or a folder that is opened
         self.key_source = ""  # the key the playlists were read from
         self.key_job: Job | None = None
         self.key_read: Job | None = None  # the read Convert waits for, see read_key
@@ -430,7 +432,7 @@ class MainWindow(QMainWindow):
                 (
                     tr("&Eject the output drive"),
                     "Ctrl+E",
-                    lambda *_: self.offer_eject(self.out.text().strip(), False),
+                    self.eject_output,
                 ),
             ],
             tr("&Options"): [
@@ -465,7 +467,18 @@ class MainWindow(QMainWindow):
     # ---- paths
 
     # ------------------------------------------------
+    # attention -> bug = a load started while the key was read for an export: the export then took the place of the
+    # load as the running job, and the end of the load deleted the export thread while it wrote to the key (the
+    # program died). Asked before any file dialog, so the path shown never changes without a load
+    def idle(self) -> bool:
+        if self.job is None and not self.key_reading():
+            return True
+        self.status.setText(tr("Wait for the current job to finish before opening something else."))
+        return False
+
     def open_source(self):
+        if not self.idle():
+            return
         start = os.path.dirname(self.src.text()) or settings.default_collection()
         f, _ = QFileDialog.getOpenFileName(
             self,
@@ -483,8 +496,16 @@ class MainWindow(QMainWindow):
         if f:
             if not self.ask_discard():
                 return
-            self.src.setText(f)
-            self.reload()
+            self.open_path(f)
+
+    # attention -> bug = a file that could not be read stayed in the Source field: it was saved as the collection to
+    # load at the start, and failed again at every start. The field goes back to what it held
+    def open_path(self, path: str):
+        self.src_prev = self.src.text()
+        self.src.setText(path)
+        self.reload()
+        if self.job is None:
+            self.key_failed()
 
     def dragEnterEvent(self, event):
         if any(u.isLocalFile() for u in event.mimeData().urls()):
@@ -514,10 +535,11 @@ class MainWindow(QMainWindow):
             return
         if not os.path.exists(path) or not self.ask_discard():
             return
-        self.src.setText(path)
-        self.reload()
+        self.open_path(path)
 
     def open_engine(self):
+        if not self.idle():
+            return
         d = QFileDialog.getExistingDirectory(
             self,
             tr("Open an Engine DJ library (the Engine Library folder, or the drive that holds it)"),
@@ -536,21 +558,21 @@ class MainWindow(QMainWindow):
             )
             return
         if self.ask_discard():
-            self.src.setText(d)
-            self.reload()
+            self.open_path(d)
 
     def open_folder(self):
+        if not self.idle():
+            return
         d = QFileDialog.getExistingDirectory(
             self, tr("Open a music folder"), self.src.text() or self.root.text()
         )
         if d and self.ask_discard():
-            self.src.setText(d)
-            self.reload()
+            self.open_path(d)
 
     # ------------------------------------------------
     # loads the playlists of a CDJ key like a collection. The key is only read
     def open_key(self, path: str = ""):
-        if self.job is not None:
+        if self.job is not None or self.key_reading():
             QMessageBox.information(
                 self,
                 tr("Open a CDJ USB key"),
@@ -590,11 +612,12 @@ class MainWindow(QMainWindow):
         )
 
     # ------------------------------------------------
-    # the load that was meant to read a key did not happen: the Source field goes back
+    # the load that was asked did not happen: the Source field goes back
     def key_failed(self):
-        if self.key_prev is not None:
-            self.src.setText(self.key_prev)
-        self.key_only, self.key_prev = False, None
+        prev = self.key_prev if self.key_prev is not None else self.src_prev
+        if prev is not None:
+            self.src.setText(prev)
+        self.key_only, self.key_prev, self.src_prev = False, None, None
 
     # ---- the key next to Output
 
@@ -732,6 +755,9 @@ class MainWindow(QMainWindow):
         ]
 
     def new_playlist(self):
+        if self.tree_busy():
+            self.status.setText(tr("Wait for the current job to finish."))
+            return
         name, ok = QInputDialog.getText(self, tr("New playlist"), tr("Name"))
         name = name.strip()
         if not ok or not name:
@@ -791,6 +817,8 @@ class MainWindow(QMainWindow):
 
     # a copy is opened like any project, but Save never writes into it: the work comes up unsaved and without a file
     def open_copy(self, *_):
+        if not self.idle():
+            return
         title = tr("Open an automatic copy of the project")
         try:
             start = str(autosave.folder())
@@ -805,8 +833,7 @@ class MainWindow(QMainWindow):
         if f:
             if not self.ask_discard():
                 return
-            self.src.setText(f)
-            self.reload()
+            self.open_path(f)
 
     # the project file was damaged and a copy was opened in its place
     def say_recovered(self, path: str, copy: str, part=None):
@@ -889,7 +916,7 @@ class MainWindow(QMainWindow):
 
     # ------------------------------------------------
     def backup_project(self):
-        if self.job is not None:
+        if self.job is not None or self.key_reading():
             QMessageBox.information(
                 self, tr("ZIP backup"), tr("Wait for the current job to finish.")
             )
@@ -990,7 +1017,7 @@ class MainWindow(QMainWindow):
         self.backup_action(True)
 
     def backup_action(self, restoring, path=""):
-        if self.job is not None:
+        if self.job is not None or self.key_reading():
             QMessageBox.information(
                 self, tr("ZIP backup"), tr("Wait for the current job to finish.")
             )
@@ -1159,6 +1186,9 @@ class MainWindow(QMainWindow):
         path = self.src.text().strip()
         if not path or not os.path.exists(path):
             return
+        if self.key_reading():
+            self.status.setText(tr("Wait for the current job to finish before opening something else."))
+            return
         if self.job is not None:
             # asked while loading (music folder picked from the missing files prompt)
             self.again = True
@@ -1186,7 +1216,7 @@ class MainWindow(QMainWindow):
         nodes, missing, saved = res
         self.nodes = nodes
         from_key = False
-        self.key_prev = None
+        self.key_prev = self.src_prev = None
         from_key = bool(saved.get("from_key"))
         path = self.loading
         unsaved = False
@@ -1238,8 +1268,22 @@ class MainWindow(QMainWindow):
                     path, saved["recovered_from"], saved.get("recovered_part")
                 ),
             )
+        if saved.get("unknown"):
+            names = ", ".join(str(n) for n in saved["unknown"])
+            QTimer.singleShot(0, lambda: self.say_unknown(names))
         if missing and not self.root.text() and not from_key:
             QTimer.singleShot(0, lambda: self.ask_root(missing, len(tracks)))
+
+    # the project holds what another edition of the program wrote in it: said before a save here drops it
+    def say_unknown(self, names: str):
+        QMessageBox.information(
+            self,
+            tr("Open project / collection"),
+            tr(
+                "This project holds data this program does not read ({names}). Saving it here will drop them.",
+                names=names,
+            ),
+        )
 
     def ask_root(self, missing: int, total: int):
         r = QMessageBox.question(
@@ -1292,6 +1336,17 @@ class MainWindow(QMainWindow):
 
     # ------------------------------------------------------------------------
     def fill_tree(self):
+        # attention -> bug = any refill (a new playlist, a rename, an import, music added) unticked the playlists chosen
+        # for the export, and Convert then exported everything. The nodes are alive until clear(), so their ids are theirs
+        ticked, opened = set(), set()
+        for old in self.tree.findItems("", Qt.MatchContains | Qt.MatchRecursive):
+            n = old.data(0, Qt.UserRole)
+            if n is None:
+                continue
+            if n.is_folder and old.isExpanded():
+                opened.add(id(n))
+            elif not n.is_folder and old.checkState(0) == Qt.Checked:
+                ticked.add(id(n))
         self.tree.blockSignals(True)
         self.tree.clear()
 
@@ -1303,7 +1358,7 @@ class MainWindow(QMainWindow):
                 duration = "" if n.is_folder else playlist_duration(n)
                 it = QTreeWidgetItem([name, count, duration])
                 it.setData(0, Qt.UserRole, n)
-                it.setCheckState(0, Qt.Unchecked)
+                it.setCheckState(0, Qt.Checked if id(n) in ticked else Qt.Unchecked)
                 if n.is_folder:
                     it.setFlags(it.flags() | Qt.ItemIsAutoTristate)
                     add(it, n.children)
@@ -1314,6 +1369,9 @@ class MainWindow(QMainWindow):
 
         add(None, self.nodes)
         self.tree.expandToDepth(0)
+        for it in self.tree.findItems("", Qt.MatchContains | Qt.MatchRecursive):
+            if id(it.data(0, Qt.UserRole)) in opened:
+                it.setExpanded(True)
         self.tree.blockSignals(False)
 
     def selection_changed(self, *_):
@@ -1376,6 +1434,7 @@ class MainWindow(QMainWindow):
     def insert_tracks(self, target, tracks):
         if not any(playlist is target for playlist in playlists(self.nodes)):
             return
+        library.stamp(tracks, [t for p in playlists(self.nodes) for t in p.tracks])
         window = next(
             (w for w in self.findChildren(PlaylistWindow) if w.node is target), None
         )
@@ -1397,8 +1456,12 @@ class MainWindow(QMainWindow):
         self.set_dirty(True)
         for item in self.tree.findItems("", Qt.MatchContains | Qt.MatchRecursive):
             if item.data(0, Qt.UserRole) is node:
+                # attention -> bug = these two texts told the tree its ticks had changed: the status lost its message
+                # ("Project saved") for "Everything selected" at every edit
+                self.tree.blockSignals(True)
                 item.setText(1, str(len(node.tracks)))
                 item.setText(2, playlist_duration(node))
+                self.tree.blockSignals(False)
                 break
 
 
@@ -1622,8 +1685,13 @@ class MainWindow(QMainWindow):
     # ---- export
 
     def sync(self) -> dict:
+        # attention -> bug = after "Open an automatic copy" the copy became what the next start loads, or nothing once
+        # the copy was purged
+        source = self.src.text()
+        if source and autosave.inside(source):
+            source = self.cfg.get("source_path", "")
         self.cfg.update(
-            source_path=self.src.text(),
+            source_path=source,
             music_root=self.root.text(),
             output_path=self.out.text(),
             export_format=formatbox.name(self.fmt),
@@ -1666,8 +1734,13 @@ class MainWindow(QMainWindow):
             if r != QMessageBox.Yes:
                 return
         nodes = self.selected()
+        # what was played on the players is exported only when it is ticked
+        if nodes is self.nodes:
+            nodes = without_history(nodes)
         run_cfg = dict(cfg)
         if fmt == "CDJ/USB":
+            if not self.format_known(nodes):
+                return
             then = partial(self.key_chosen, fmt, nodes, out, cfg, run_cfg)
             if cfg.get("key_ask", True):
                 self.read_key(out, then)
@@ -1676,6 +1749,24 @@ class MainWindow(QMainWindow):
             return
         settings.save(cfg)
         self.start_export(fmt, nodes, out, run_cfg)
+
+    # a format the database of a key has no type for is asked about before the key is written
+    def format_known(self, nodes) -> bool:
+        odd = untyped(nodes)
+        if not odd:
+            return True
+        answer = QMessageBox.question(
+            self,
+            tr("Convert"),
+            tr(
+                "{n} tracks are in a format the key has no type for ({formats}). "
+                "The players may not load them.\nExport anyway?",
+                n=len(odd),
+                formats=formats_of(odd),
+            ),
+            QMessageBox.Yes | QMessageBox.No,
+        )
+        return answer == QMessageBox.Yes
 
     # ------------------------------------------------
     # the second half of Convert for a key, once read_key has what is on it
@@ -1719,6 +1810,10 @@ class MainWindow(QMainWindow):
         return choice
 
     def start_export(self, fmt: str, nodes: list[Node], out: str, run_cfg: dict):
+        # one job at a time: an export never takes the place of a job that is running
+        if self.job is not None:
+            self.status.setText(tr("Wait for the current job to finish."))
+            return
         log.info("Export %s to %s", fmt, out)
         self.rerun = None
         self.busy(True)
@@ -1841,6 +1936,21 @@ class MainWindow(QMainWindow):
                     n=len(missing),
                 )
             )
+        # attention -> bug = the files that were not found were named in the log only: the box said how many, not
+        # which ones nor what to do about them
+        if missing:
+            names = [os.path.basename(m) for m in missing]
+            lines[-1] += (
+                "\n"
+                + "\n".join(names[:shown])
+                + (
+                    "\n" + tr("... and {n} more (see the log)", n=len(names) - shown)
+                    if len(names) > shown
+                    else ""
+                )
+                + "\n"
+                + tr("Set the Music folder, or use Tools > Check collection, then export again.")
+            )
         if gone:
             names = [os.path.splitext(os.path.basename(m))[0] for m in gone]
             lines.append(
@@ -1960,6 +2070,13 @@ class MainWindow(QMainWindow):
     # ------------------------------------------------
     # looks for the removable drive holding path and offers to eject it. From the menu (ask False)
     # it also says so when there is none
+    # attention -> bug = Ctrl+E during an export or a removal unmounted the key between two copies
+    def eject_output(self, *_):
+        if self.job is not None or self.key_reading():
+            self.status.setText(tr("Wait for the current job to finish."))
+            return
+        self.offer_eject(self.out.text().strip(), False)
+
     def offer_eject(self, path: str, ask: bool = True):
         if not path:
             return
@@ -2008,7 +2125,7 @@ class MainWindow(QMainWindow):
     # ---- verification
 
     def verify_export(self):
-        if self.job is not None:
+        if self.job is not None or self.key_reading():
             return
         start = self.out.text().strip()
         d = QFileDialog.getExistingDirectory(

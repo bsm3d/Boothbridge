@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.2.0
+# Version du fichier : 1.3.0
 # Fonction du fichier : Qt dialog that edits a track's metadata in the project first, and writes the source audio file only on confirmation.
 
 from __future__ import annotations
@@ -35,6 +35,15 @@ from .worker import Job
 from .zoomwave import clock
 
 EDIT_FIELDS = (*tagwrite.FILE_FIELDS, "rating")
+# What Apply put in the project and no Write has sent to the file yet, by track: {field: value applied}. It outlives the
+# window, so a title applied this morning can still be written this afternoon. A field only counts while the track still
+# holds that value (an Undo takes it out)
+APPLIED: dict[Track, dict] = {}
+
+
+# a text as the comment box gives it back: its line ends are plain ones
+def plain(text: str) -> str:
+    return text.replace("\r\n", "\n").replace("\r", "\n").replace("\u2028", "\n").replace("\u2029", "\n")
 
 
 # a function and not a constant: the texts are read once the language is chosen
@@ -62,7 +71,7 @@ class TagEditor(QDialog):
         self.setAttribute(Qt.WA_DeleteOnClose)
         self.t, self.path, self.engine = track, path, engine
         self.baseline = {field: getattr(track, field) for field in EDIT_FIELDS}
-        self.edited = set()
+        self.edited = {name for name, value in APPLIED.get(track, {}).items() if getattr(track, name) == value}
         self.job: Job | None = None
         self.pending = None
         self.setWindowTitle(
@@ -135,7 +144,7 @@ class TagEditor(QDialog):
             (tr("File"), path or track.path or tr("Missing file")),
             (tr("Duration"), clock(track.duration * 1000)),
             (tr("Bitrate"), f"{track.bitrate} kbps"),
-            (tr("Sample rate"), f"{track.samplerate} Hz"),
+            (tr("Sample rate"), f"{track.samplerate or tags.rate(path or track.path)} Hz"),
             (tr("Gain"), f"{track.gain:+.2f} dB"),
             (tr("Plays"), str(track.plays)),
             (tr("Added"), track.added),
@@ -213,7 +222,10 @@ class TagEditor(QDialog):
 
     def values(self):
         values = {name: widget.text() for name, widget in self.fields.items()}
-        values["comment"] = self.comment.toPlainText()
+        # attention -> bug = a comment with Windows line ends came back from the box with plain ones: counted as an edit,
+        # asked about at Close, and rewritten into the file by the next Write
+        comment = self.comment.toPlainText()
+        values["comment"] = self.baseline["comment"] if comment == plain(self.baseline["comment"]) else comment
         for name, box in self.numbers.items():
             value = box.value()
             values[name] = self.baseline[name] if value == self.shown[name] else value
@@ -250,6 +262,8 @@ class TagEditor(QDialog):
             if value != self.baseline[name] and value != getattr(self.t, name)
         }
         self.edited.update(changed)
+        if changed:
+            APPLIED.setdefault(self.t, {}).update(changed)
         before = cuehistory.snap(self.t)
         for name, value in changed.items():
             setattr(self.t, name, value)
@@ -297,7 +311,7 @@ class TagEditor(QDialog):
         if not self.write_button.isEnabled():
             self.write_button.setToolTip(
                 tr(
-                    "Writing needs an existing MP3, WAV, AIFF, FLAC, MP4/M4A or Ogg Vorbis file"
+                    "Writing needs an existing MP3, WAV, AIFF, FLAC, M4A or Ogg Vorbis file"
                 )
             )
 
@@ -326,6 +340,14 @@ class TagEditor(QDialog):
         except ValueError as e:
             QMessageBox.warning(self, tr("ID Tag"), str(e))
             return
+        # attention -> bug = with no field changed the question was asked, nothing was written and the status said
+        # "Audio tags written". Only the fields edited in ID Tag go to the file, so without one there is nothing to do
+        edited = self.edited | {
+            name for name, value in values.items() if value != self.baseline[name]
+        }
+        if not edited & set(tagwrite.FILE_FIELDS):
+            self.status.setText(tr("Nothing to write: no tag of this track was changed in ID Tag."))
+            return
         answer = QMessageBox.question(
             self,
             tr("Write tags to source audio"),
@@ -342,9 +364,6 @@ class TagEditor(QDialog):
         )
         if answer != QMessageBox.Yes:
             return
-        edited = self.edited | {
-            name for name, value in values.items() if value != self.baseline[name]
-        }
         values = {
             name: value if value != self.baseline[name] else getattr(self.t, name)
             for name, value in values.items()
@@ -403,6 +422,8 @@ class TagEditor(QDialog):
                 )
             )
         else:
+            # the file holds what was applied: nothing is left to write for this track
+            APPLIED.pop(self.t, None)
             self.status.setText(
                 tr("Audio tags written. Backup: {backup}", backup=result.backup)
             )

@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.2.0
+# Version du fichier : 1.3.0
 # Fonction du fichier : rekordbox XML export, written to be imported through File then Import in rekordbox.
 
 from __future__ import annotations
@@ -19,6 +19,7 @@ from .common import clean, copy_tracks, start, where, write_xml
 from .files import Report, keep_original
 from .fit import fit, text
 from .manifest import Manifest
+from ..i18n import tr
 
 # model cue kind -> POSITION_MARK Type
 _TYPES = {CUE: 0, FADE_IN: 1, FADE_OUT: 2, LOAD: 3, LOOP: 4}
@@ -84,7 +85,7 @@ def track_el(t: Track, tid: int, path: str) -> ET.Element:
         "AverageBpm": f"{t.bpm:.6f}",
         "DateAdded": t.added,
         "BitRate": t.bitrate,
-        "SampleRate": t.samplerate,
+        "SampleRate": t.samplerate or 44100,
         "Comments": t.comment,
         "PlayCount": t.plays,
         "Rating": min(5, t.rating) * 51,
@@ -163,7 +164,7 @@ def export(
             out,
             rep,
             verify,
-            lambda i, n, info="": cb(80 * i // n, f"Copying audio files {i}/{n} {info}".strip()),
+            lambda i, n, info="": cb(80 * i // n, tr("Copying audio files {i}/{n} {info}", i=i, n=n, info=info).strip()),
             cancel,
             man,
         )
@@ -186,5 +187,5 @@ def export(
     write_xml(root, rep.path, '<?xml version="1.0" encoding="UTF-8"?>')
     if man:
         man.add(rep.path)
-    cb(100, f"{len(tracks)} tracks written")
+    cb(100, tr("{n} tracks written", n=len(tracks)))
     return rep

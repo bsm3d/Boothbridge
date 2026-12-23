@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.2.0
+# Version du fichier : 1.3.0
 # Fonction du fichier : Application start: command line modes (export, verify), logging, crash hooks and the main window launch.
 
 from __future__ import annotations
@@ -13,6 +13,7 @@ from pathlib import Path
 
 from . import APP_NAME, flavor, i18n, settings
 from .brand import LOG_FILE
+from .model import without_history
 
 CRASH_FILE = LOG_FILE.rsplit(".", 1)[0] + "-crash.log"
 
@@ -77,7 +78,17 @@ def headless(argv: list[str]) -> int:
         return 2
     log.info("export %s -> %s (%s)", src, out, fmt)
     try:
-        nodes = sources.load(src, opt("--music", cfg["music_root"]))
+        nodes = without_history(sources.load(src, opt("--music", cfg["music_root"])))
+        if fmt == "CDJ/USB":
+            from .export.cdj.pdbwrite import formats_of, untyped
+
+            odd = untyped(nodes)
+            if odd:
+                log.warning(
+                    "%d tracks are in a format the key has no type for (%s), the players may not load them",
+                    len(odd),
+                    formats_of(odd),
+                )
         rep = export.run(fmt, nodes, out, cfg)
     except (ValueError, OSError) as e:
         # the windowed exe would show a crash box instead of the reason
@@ -310,12 +321,14 @@ def main() -> int:
     from PySide6.QtGui import QIcon
     from PySide6.QtWidgets import QApplication
 
-    from .ui import language, theme
+    from .ui import language, sweep, theme
     from .ui.dialogs import LogBridge, LogWindow
     from .ui.main_window import MainWindow
 
     app = QApplication(sys.argv)
     app.setApplicationName(APP_NAME)
+    # the collector of cycles of Python runs on this thread only (ui/sweep.py)
+    sweep.start()
     # the analyses can be in a data folder: a missing disk or a copy that failed is said plainly, nothing is analysed again elsewhere
     try:
         settings.cache_dir()

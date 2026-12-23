@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.2.0
+# Version du fichier : 1.3.0
 # Fonction du fichier : Reads and writes audio tags (ID3v2, FLAC, Ogg, MP4, RIFF, AIFF) from the public format specifications, with no tag library.
 
 from __future__ import annotations
@@ -11,6 +11,8 @@ import struct
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
+
+from . import mp4
 
 BLOCK = 4 << 20
 PADDING = 1024
@@ -56,19 +58,6 @@ VORBIS_NAMES = {
     "bpm": "bpm",
     "key": "initialkey",
 }
-MP4_NAMES = {
-    "title": b"\xa9nam",
-    "artist": b"\xa9ART",
-    "album": b"\xa9alb",
-    "album_artist": b"aART",
-    "genre": b"\xa9gen",
-    "composer": b"\xa9wrt",
-    "comment": b"\xa9cmt",
-    "year": b"\xa9day",
-}
-MP4_CUSTOM = {"label": "LABEL", "remixer": "REMIXER", "bpm": "BPM", "key": "INITIALKEY"}
-MP4_NUMBERS = {"track_no": b"trkn", "disc_no": b"disk"}
-MP4_MEAN = "com.apple.iTunes"
 NUMBER_FIELDS = ("track_no", "disc_no")
 
 # A new track or disc number keeps the "/12" the file had after the old one
@@ -758,266 +747,178 @@ class OggFile(Tagged):
         return [255] * (len(packet) // 255) + [len(packet) % 255]
 
 # ------------------------------------------------------------
-# MP4 and M4A: atoms, the tags are the items of moov/udta/meta/ilst
-def mp4_atoms(data: bytes, start: int = 0, end: int | None = None):
-    end = len(data) if end is None else end
-    pos = start
-    while pos + 8 <= end:
-        size, kind = struct.unpack(">I4s", data[pos : pos + 8])
-        header = 8
-        if size == 1:
-            size = struct.unpack(">Q", data[pos + 8 : pos + 16])[0]
-            header = 16
-        elif size == 0:
-            size = end - pos
-        if size < header or pos + size > end:
-            raise TagError("Damaged MP4 atom")
-        yield kind, data[pos + header : pos + size]
-        pos += size
+# MP4 and M4A: the tags are the items of moov/udta/meta/ilst. mp4.py knows the format, here is what writes it back
+def mp4_parts(data: bytes) -> list[tuple[bytes, bytes]]:
+    try:
+        return [(kind, data[a:b]) for kind, a, b in mp4.atoms(data, strict=True)]
+    except mp4.Damaged as e:
+        raise TagError(str(e)) from e
 
 def mp4_pack(kind: bytes, payload: bytes) -> bytes:
     if len(payload) + 8 >= 1 << 32:
         return struct.pack(">I4sQ", 1, kind, len(payload) + 16) + payload
     return struct.pack(">I4s", len(payload) + 8, kind) + payload
 
+def mp4_data(kind: int, value: bytes) -> bytes:
+    return mp4_pack(b"data", kind.to_bytes(4, "big") + bytes(4) + value)
+
+# the chunk offsets that point behind the old end of moov move with it
 def mp4_shift(moov: bytes, delta: int, floor: int) -> bytes:
-    # the chunk offsets that point behind the old end of moov move with it
     out = bytearray(moov)
 
     def walk(start: int, end: int):
-        pos = start
-        while pos + 8 <= end:
-            size, kind = struct.unpack(">I4s", bytes(out[pos : pos + 8]))
-            header = 8
-            if size == 1:
-                size = struct.unpack(">Q", bytes(out[pos + 8 : pos + 16]))[0]
-                header = 16
-            if size < header or pos + size > end:
-                raise TagError("Damaged MP4 atom")
+        for kind, a, b in mp4.atoms(out, start, end, strict=True):
             if kind in (b"trak", b"mdia", b"minf", b"stbl"):
-                walk(pos + header, pos + size)
+                walk(a, b)
             elif kind in (b"stco", b"co64"):
-                wide = kind == b"co64"
-                count = struct.unpack(
-                    ">I", bytes(out[pos + header + 4 : pos + header + 8])
-                )[0]
-                fmt, step = (">Q", 8) if wide else (">I", 4)
-                at = pos + header + 8
-                if at + count * step > pos + size:
-                    raise TagError("Damaged MP4 atom")
-                for _ in range(count):
-                    value = struct.unpack(fmt, bytes(out[at : at + step]))[0]
+                one = struct.Struct(">Q" if kind == b"co64" else ">I")
+                if b - a < 8 or a + 8 + struct.unpack_from(">I", out, a + 4)[0] * one.size > b:
+                    raise mp4.Damaged("Damaged MP4 atom")
+                for i in range(struct.unpack_from(">I", out, a + 4)[0]):
+                    at = a + 8 + i * one.size
+                    value = one.unpack_from(out, at)[0]
                     if value >= floor:
-                        out[at : at + step] = struct.pack(fmt, value + delta)
-                    at += step
-            pos += size
+                        if one.size == 4 and value + delta >= 1 << 32:
+                            raise mp4.Damaged("This MP4 file is too large for its chunk table; tags were not written")
+                        one.pack_into(out, at, value + delta)
 
-    walk(0, len(out))
+    try:
+        walk(0, len(out))
+    except mp4.Damaged as e:
+        raise TagError(str(e)) from e
     return bytes(out)
-
-# a meta atom is a full box (4 bytes of version and flags first), but some files leave them out
-def meta_header(meta: bytes) -> int:
-    return 0 if meta[4:8] in (b"hdlr", b"ilst", b"keys", b"free") else 4
-
-def mp4_item_value(payload: bytes):
-    for kind, body in mp4_atoms(payload):
-        if kind == b"data" and len(body) >= 8:
-            return int.from_bytes(body[:4], "big") & 0xFFFFFF, body[8:]
-    return None
-
-def mp4_data_atom(kind: int, value: bytes) -> bytes:
-    return mp4_pack(b"data", kind.to_bytes(4, "big") + bytes(4) + value)
 
 class Mp4File(Tagged):
     def __init__(self, path: str):
         super().__init__(path)
-        self.top = []
         self.size = os.path.getsize(path)
         with open(path, "rb") as f:
-            pos = 0
-            while pos + 8 <= self.size:
-                f.seek(pos)
-                head = f.read(16)
-                n, kind = struct.unpack(">I4s", head[:8])
-                header = 8
-                if n == 1:
-                    if len(head) < 16:
-                        raise TagError("Damaged MP4 atom")
-                    n = struct.unpack(">Q", head[8:16])[0]
-                    header = 16
-                elif n == 0:
-                    n = self.size - pos
-                if n < header or pos + n > self.size:
-                    raise TagError("Damaged MP4 atom")
-                self.top.append((kind, pos, n))
-                pos += n
-            kinds = [k for k, _p, _n in self.top]
+            try:
+                top = list(mp4.top(f))
+            except mp4.Damaged as e:
+                raise TagError(str(e)) from e
+            kinds = [t[0] for t in top]
             if not kinds or kinds[0] != b"ftyp" or b"moov" not in kinds:
                 raise TagError("Not an MP4 audio file")
             if b"moof" in kinds:
                 raise TagError("Fragmented MP4 files are not supported")
-            _k, self.moov_at, self.moov_size = next(
-                t for t in self.top if t[0] == b"moov"
-            )
-            f.seek(self.moov_at)
-            raw = f.read(self.moov_size)
-        header = 16 if struct.unpack(">I", raw[:4])[0] == 1 else 8
-        self.moov = raw[header:]
+            _kind, self.moov_at, header, self.moov_size = top[kinds.index(b"moov")]
+            if self.moov_size - header > mp4.MAX_MOOV:
+                raise TagError("Damaged MP4 atom")
+            f.seek(self.moov_at + header)
+            self.moov = f.read(self.moov_size - header)
         self.items = self.read_items()
 
     # -------------------------------------
     def read_items(self) -> list[tuple[bytes, bytes]]:
-        for kind, udta in mp4_atoms(self.moov):
-            if kind == b"udta":
-                for k2, meta in mp4_atoms(udta):
-                    if k2 == b"meta":
-                        for k3, ilst in mp4_atoms(meta[meta_header(meta) :]):
-                            if k3 == b"ilst":
-                                return list(mp4_atoms(ilst))
+        for kind, udta in mp4_parts(self.moov):
+            if kind == b"udta" and (ilst := self.ilst_of(udta)) is not None:
+                return mp4_parts(ilst)
         return []
 
-    def tag_udta(self) -> int:
-        # the udta that holds the ilst, else the first one: the others are copied as they are
-        first = None
-        for i, (kind, udta) in enumerate(mp4_atoms(self.moov)):
-            if kind != b"udta":
-                continue
-            first = i if first is None else first
-            for k2, meta in mp4_atoms(udta):
-                if k2 == b"meta" and any(
-                    k3 == b"ilst" for k3, _p in mp4_atoms(meta[meta_header(meta) :])
-                ):
-                    return i
-        return -1 if first is None else first
+    @staticmethod
+    def ilst_of(udta: bytes) -> bytes | None:
+        for kind, meta in mp4_parts(udta):
+            if kind == b"meta":
+                for inner, ilst in mp4_parts(meta[mp4.meta_header(meta) :]):
+                    if inner == b"ilst":
+                        return ilst
+        return None
 
-    def freeform(self, payload: bytes) -> tuple[str, str]:
-        mean = name = ""
-        for kind, body in mp4_atoms(payload):
-            if kind == b"mean":
-                mean = body[4:].decode("utf-8", "replace")
-            elif kind == b"name":
-                name = body[4:].decode("utf-8", "replace")
-        return mean, name
+    # the udta that holds the tags, else the first one, -1 without any: the others are copied as they are
+    def tag_udta(self) -> int:
+        found = [(i, udta) for i, (kind, udta) in enumerate(mp4_parts(self.moov)) if kind == b"udta"]
+        for i, udta in found:
+            if self.ilst_of(udta) is not None:
+                return i
+        return found[0][0] if found else -1
+
+    # the value of the first item of a field. Only the free items under the name of iTunes are ours to read and to change
+    def raw(self, field: str) -> bytes | None:
+        code = mp4.NAMES.get(field) or mp4.NUMBERS.get(field)
+        for kind, payload in self.items:
+            if kind == code or (
+                code is None and kind == b"----" and mp4.free_name(payload) == (mp4.MEAN, mp4.CUSTOM[field])
+            ):
+                return mp4.value(payload)
+        return None
 
     def get(self, field: str) -> str:
-        if field in MP4_NAMES or field in MP4_NUMBERS:
-            code = MP4_NAMES.get(field) or MP4_NUMBERS[field]
-            for kind, payload in self.items:
-                if kind == code and (v := mp4_item_value(payload)) is not None:
-                    _typ, raw = v
-                    if field in MP4_NUMBERS:
-                        return (
-                            str(int.from_bytes(raw[2:4], "big"))
-                            if len(raw) >= 4
-                            else ""
-                        )
-                    return raw.decode("utf-8", "replace")
+        raw = self.raw(field)
+        if raw is None:
             return ""
-        for kind, payload in self.items:
-            if kind == b"----" and self.freeform(payload) == (
-                MP4_MEAN,
-                MP4_CUSTOM[field],
-            ):
-                v = mp4_item_value(payload)
-                return v[1].decode("utf-8", "replace") if v else ""
-        return ""
-
-    def total(self, field: str) -> int:
-        for kind, payload in self.items:
-            if (
-                kind == MP4_NUMBERS[field]
-                and (v := mp4_item_value(payload)) is not None
-                and len(v[1]) >= 6
-            ):
-                return int.from_bytes(v[1][4:6], "big")
-        return 0
-
-    def raw_set(self, field: str, value: str):
-        if field in MP4_NUMBERS:
-            code = MP4_NUMBERS[field]
-            total = self.total(field)
-            self.items = [(k, p) for k, p in self.items if k != code]
-            if value:
-                n = int(value.partition("/")[0])
-                raw = (
-                    bytes(2)
-                    + n.to_bytes(2, "big")
-                    + total.to_bytes(2, "big")
-                    + (bytes(2) if field == "track_no" else b"")
-                )
-                self.items.append((code, mp4_data_atom(0, raw)))
-            return
-        if field in MP4_CUSTOM:
-            aliases = ("initialkey", "key") if field == "key" else (field,)
-            self.items = [
-                (k, p)
-                for k, p in self.items
-                if not (
-                    k == b"----"
-                    and self.freeform(p)[0] == MP4_MEAN
-                    and self.freeform(p)[1].lower() in aliases
-                )
-            ]
-            if field == "bpm":
-                self.items = [(k, p) for k, p in self.items if k != b"tmpo"]
-                if value:
-                    self.items.append(
-                        (
-                            b"tmpo",
-                            mp4_data_atom(21, round(float(value)).to_bytes(2, "big")),
-                        )
-                    )
-            if value:
-                payload = (
-                    mp4_pack(b"mean", bytes(4) + MP4_MEAN.encode())
-                    + mp4_pack(b"name", bytes(4) + MP4_CUSTOM[field].encode())
-                    + mp4_data_atom(1, value.encode("utf-8"))
-                )
-                self.items.append((b"----", payload))
-            return
-        code = MP4_NAMES[field]
-        self.items = [
-            (k, p)
-            for k, p in self.items
-            if k != code and not (field == "genre" and k == b"gnre")
-        ]
-        if value:
-            self.items.append((code, mp4_data_atom(1, value.encode("utf-8"))))
+        if field in mp4.NUMBERS:
+            return str(int.from_bytes(raw[2:4], "big")) if len(raw) >= 4 else ""
+        return raw.decode("utf-8", "replace")
 
     # -------------------------------------
-    def new_moov(self) -> bytes:
+    def raw_set(self, field: str, value: str):
+        if field in mp4.NUMBERS:
+            old = self.raw(field) or b""
+            self.drop(mp4.NUMBERS[field])
+            if value:
+                number = int(value.partition("/")[0]).to_bytes(2, "big")
+                total = old[4:6] if len(old) >= 6 else bytes(2)
+                tail = bytes(2) if field == "track_no" else b""
+                self.items.append((mp4.NUMBERS[field], mp4_data(0, bytes(2) + number + total + tail)))
+        elif field in mp4.CUSTOM:
+            self.drop_free(field)
+            if field == "bpm":
+                self.drop(b"tmpo")
+                if value:
+                    self.items.append((b"tmpo", mp4_data(21, round(float(value)).to_bytes(2, "big"))))
+            if value:
+                name = mp4_pack(b"mean", bytes(4) + mp4.MEAN.encode())
+                name += mp4_pack(b"name", bytes(4) + mp4.CUSTOM[field].encode())
+                self.items.append((b"----", name + mp4_data(1, value.encode("utf-8"))))
+        else:
+            self.drop(mp4.NAMES[field])
+            if field == "genre":
+                # the genre as a number of the old list
+                self.drop(b"gnre")
+            if value:
+                self.items.append((mp4.NAMES[field], mp4_data(1, value.encode("utf-8"))))
+
+    def drop(self, code: bytes):
+        self.items = [(k, p) for k, p in self.items if k != code]
+
+    def drop_free(self, field: str):
+        def ours(payload: bytes) -> bool:
+            mean, name = mp4.free_name(payload)
+            return mean == mp4.MEAN and mp4.CUSTOM_READ.get(name.lower()) == field
+
+        self.items = [(k, p) for k, p in self.items if k != b"----" or not ours(p)]
+
+    # -------------------------------------
+    def new_meta(self, meta: bytes | None) -> bytes:
         ilst = mp4_pack(b"ilst", b"".join(mp4_pack(k, p) for k, p in self.items))
-        hdlr = mp4_pack(b"hdlr", bytes(8) + b"mdir" + b"appl" + bytes(8) + b"\0")
-        kids = list(mp4_atoms(self.moov))
-        target = self.tag_udta()
-        out, done = [], False
-        for index, (kind, payload) in enumerate(kids):
-            if kind == b"udta" and index == target:
-                parts, meta_done = [], False
-                for k2, p2 in mp4_atoms(payload):
-                    if k2 == b"meta" and not meta_done:
-                        head = meta_header(p2)
-                        inner = [
-                            (k3, p3) for k3, p3 in mp4_atoms(p2[head:]) if k3 != b"ilst"
-                        ]
-                        inner.append((b"ilst", ilst[8:]))
-                        parts.append(
-                            mp4_pack(
-                                b"meta",
-                                p2[:head] + b"".join(mp4_pack(k, p) for k, p in inner),
-                            )
-                        )
-                        meta_done = True
-                    else:
-                        parts.append(mp4_pack(k2, p2))
-                if not meta_done:
-                    parts.append(mp4_pack(b"meta", bytes(4) + hdlr + ilst))
-                out.append(mp4_pack(b"udta", b"".join(parts)))
+        if meta is None:
+            hdlr = mp4_pack(b"hdlr", bytes(8) + b"mdir" + b"appl" + bytes(8) + b"\0")
+            return mp4_pack(b"meta", bytes(4) + hdlr + ilst)
+        head = mp4.meta_header(meta)
+        kept = b"".join(mp4_pack(k, p) for k, p in mp4_parts(meta[head:]) if k != b"ilst")
+        return mp4_pack(b"meta", meta[:head] + kept + ilst)
+
+    def new_udta(self, udta: bytes) -> bytes:
+        parts, done = [], False
+        for kind, payload in mp4_parts(udta):
+            if kind == b"meta" and not done:
+                parts.append(self.new_meta(payload))
                 done = True
             else:
-                out.append(mp4_pack(kind, payload))
+                parts.append(mp4_pack(kind, payload))
         if not done:
-            out.append(mp4_pack(b"udta", mp4_pack(b"meta", bytes(4) + hdlr + ilst)))
+            parts.append(self.new_meta(None))
+        return mp4_pack(b"udta", b"".join(parts))
+
+    def new_moov(self) -> bytes:
+        target = self.tag_udta()
+        out = [
+            self.new_udta(payload) if i == target else mp4_pack(kind, payload)
+            for i, (kind, payload) in enumerate(mp4_parts(self.moov))
+        ]
+        if target < 0:
+            out.append(self.new_udta(b""))
         return b"".join(out)
 
     def save(self):
@@ -1043,10 +944,8 @@ EXTENSIONS = {
     ".aif": ChunkFile,
     ".aiff": ChunkFile,
     ".flac": FlacFile,
-    ".m4a": Mp4File,
-    ".mp4": Mp4File,
-    ".alac": Mp4File,
     ".ogg": OggFile,
+    **dict.fromkeys(mp4.EXT, Mp4File),
 }
 
 def open_tagged(path: str) -> Tagged:
@@ -1073,8 +972,20 @@ def identify(path: str) -> Info | None:
     size = os.path.getsize(path)
     with open(path, "rb") as f:
         head = f.read(12)
-        if head[:4] == b"fLaC":
-            f.seek(4)
+        # attention -> bug = a FLAC behind an ID3v2 tag (old taggers write one) had "no valid audio header" for the
+        # audio check, while every decoder reads it: the stream is looked for after the tag
+        start = 0
+        flac = head[:4] == b"fLaC"
+        if head[:3] == b"ID3" and len(head) >= 10:
+            start = (
+                Id3Tag.total_size(head)
+                if head[3] in (3, 4)
+                else 10 + syncsafe(head[6:10])
+            )
+            f.seek(start)
+            flac = f.read(4) == b"fLaC"
+        if flac:
+            f.seek(start + 4)
             h = f.read(4)
             info = f.read(34)
             if len(info) < 34 or h[0] & 0x7F != 0:
@@ -1089,14 +1000,7 @@ def identify(path: str) -> Info | None:
         if head[:4] == b"OggS":
             return ogg_info(f, size)
         if head[4:8] == b"ftyp":
-            return mp4_info(path)
-        start = 0
-        if head[:3] == b"ID3" and len(head) >= 10:
-            start = (
-                Id3Tag.total_size(head)
-                if head[3] in (3, 4)
-                else 10 + syncsafe(head[6:10])
-            )
+            return Info("MP4", mp4.length(Mp4File(path).moov))
         first = find_mpeg(f, start)
         if first is not None:
             return Info("MP3", mpeg_length(f, first, size))
@@ -1164,16 +1068,3 @@ def ogg_info(f, size: int) -> Info | None:
         return Info(name, 0.0)
     granule = struct.unpack("<q", block[i + 6 : i + 14])[0]
     return Info(name, max(0, granule - skip) / rate if rate and granule > 0 else 0.0)
-
-def mp4_info(path: str) -> Info | None:
-    tagged = Mp4File(path)
-    for kind, payload in mp4_atoms(tagged.moov):
-        if kind == b"mvhd" and len(payload) >= 20:
-            if payload[0] == 1 and len(payload) >= 32:
-                scale, duration = struct.unpack(">IQ", payload[20:32])
-            elif payload[0] == 0:
-                scale, duration = struct.unpack(">II", payload[12:20])
-            else:
-                return Info("MP4", 0.0)
-            return Info("MP4", duration / scale if scale else 0.0)
-    return Info("MP4", 0.0)

@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.2.0
+# Version du fichier : 1.3.0
 # Fonction du fichier : Waveform overview for the player and the timeline: background computation, a disk cache and a memory cache.
 
 from __future__ import annotations
@@ -38,6 +38,14 @@ def key(path: str) -> str:
         f"|{WAVE_VERSION}"
     )
     return hashlib.sha1(raw.encode("utf-8")).hexdigest()
+
+# what a file looks like from outside, None when it is not there
+def stamp(path: str):
+    try:
+        st = os.stat(path)
+    except OSError:
+        return None
+    return st.st_size, int(st.st_mtime)
 
 def cache_file(path: str):
     d = cache_dir() / "wave"
@@ -174,6 +182,8 @@ class Loader(QObject):
         self.queue: list[str] = []
         self.th: _Thread | None = None
         self.mem: OrderedDict[str, Wave] = OrderedDict()
+        # the files that gave nothing (not read, or silent), with what each looked like then
+        self.flat: dict[str, tuple | None] = {}
         self.hi: OrderedDict = OrderedDict()
         self.hi_queue: list[str] = []
         self.hi_th: _HiThread | None = None
@@ -185,7 +195,15 @@ class Loader(QObject):
             self.mem.popitem(last=False)
 
     # ------------------------------------------------------------
+    # attention -> bug = a file that could not be read once (its drive not plugged yet) kept a flat waveform until the
+    # program was started again. It is read again once the file is there, or has changed
+    def retry(self, path: str):
+        if path in self.flat and self.flat[path] != stamp(path):
+            del self.flat[path]
+            self.mem.pop(path, None)
+
     def get(self, path: str) -> Wave | None:
+        self.retry(path)
         if path in self.mem:
             self.mem.move_to_end(path)
             return self.mem[path]
@@ -269,6 +287,10 @@ class Loader(QObject):
     def got(self, path: str, wave):
         if wave:
             self.keep(path, wave)
+        if wave and any(max(c) > 0 for c in wave):
+            self.flat.pop(path, None)
+        else:
+            self.flat[path] = stamp(path)
         self.ready.emit(path, wave)
 
     def next(self):

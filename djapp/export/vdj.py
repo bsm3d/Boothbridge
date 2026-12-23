@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.2.0
+# Version du fichier : 1.3.0
 # Fonction du fichier : Writes VirtualDJ playlists as .vdjfolder XML files in a folder tree, without touching its database.
 
 # <VirtualFolder> holds one <song> per track, only path is required, size helps VirtualDJ find the track in its own database.
@@ -18,6 +18,7 @@ from .common import NAME_LIMIT, clean, copy_tracks, folder_name, start, where, w
 from .files import Planner, Report, safe_name
 from .fit import fit, text
 from .manifest import Cancelled, Manifest
+from ..i18n import tr
 
 # the folder of VirtualDJ 8 that the reader of this program walks as well
 ROOT = "Folders"
@@ -116,10 +117,10 @@ def export(
             out,
             rep,
             verify,
-            lambda i, n, info="": cb(90 * i // n, f"Copying audio files {i}/{n} {info}".strip()),
+            lambda i, n, info="": cb(90 * i // n, tr("Copying audio files {i}/{n} {info}", i=i, n=n, info=info).strip()),
             cancel,
             man,
         )
     n = walk(nodes, os.path.join(out, ROOT), moved, Planner(), cancel, man)
-    cb(100, f"{n} playlists written")
+    cb(100, tr("{n} playlists written", n=n))
     return rep

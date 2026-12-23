@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.2.0
+# Version du fichier : 1.3.0
 # Fonction du fichier : Reader for iTunes and Music Library.xml exports: tracks by id and playlists, with binary libraries never opened.
 
 # File > Library > Export Library writes a property list in XML: Tracks, a dictionary of tracks by id, and
@@ -25,7 +25,8 @@ from . import (
     relocator,
     sane,
 )
-from .rbxml import host_path
+from .rbxml import host_path, url_path
+from ..i18n import tr
 
 MAX_DEPTH = 12
 TREE_DEPTH = 32  # folders in folders, as deep as the other readers keep them
@@ -70,7 +71,7 @@ def location_path(location: str) -> str:
         return ""
     if parts.scheme != "file":
         return ""
-    path = host_path(unquote(parts.netloc), unquote(parts.path))
+    path = host_path(unquote(parts.netloc), unquote(url_path(parts)))
     if len(path) > 2 and path[0] == "/" and path[2] == ":":
         path = path[1:]
     return os.path.normpath(path) if path else ""
@@ -136,7 +137,7 @@ def read_library(path: str, name: str, cb, found) -> tuple[dict, dict[str, Track
     last: dict[str, str | None] = {}
 
     def tick(fraction: float):
-        cb(10 + int(50 * fraction), f"Reading {name}...")
+        cb(10 + int(50 * fraction), tr("Reading {name}...", name=name))
 
     # ------------------------------------------------------------
     # the element being opened is the next key of its dictionary or the value of the last one
@@ -212,7 +213,7 @@ def read_library(path: str, name: str, cb, found) -> tuple[dict, dict[str, Track
                         t.path = found(t.path)
                         to_audio(t)
                         tracks[ident] = t
-                cb(60, f"{len(tracks)} tracks")
+                cb(60, tr("{n} tracks", n=len(tracks)))
             elif role == "trackkey":
                 last["tracks"] = el.text if el.tag == "key" and el.text else None
             elif role == "track":
@@ -284,12 +285,12 @@ def load(
     cb = progress or (lambda pct, msg: None)
     name = os.path.basename(path)
     check_size(path)
-    cb(10, f"Reading {name}...")
+    cb(10, tr("Reading {name}...", name=name))
     found = relocator(music_root)
     lib, tracks = read_library(path, name, cb, found)
     if not isinstance(lib.get("Tracks"), dict):
         raise ValueError(f"{name} is not an iTunes library")  # noqa: TRY004
-    cb(60, f"{len(tracks)} tracks")
+    cb(60, tr("{n} tracks", n=len(tracks)))
 
     nodes: dict[str, Node] = {}
     parents: dict[str, str] = {}
@@ -331,5 +332,5 @@ def load(
     roots = [n for n in roots if not n.is_folder or n.children]
     if tracks:
         roots.append(Node("playlist", "All tracks", tracks=list(tracks.values())))
-    cb(100, f"{len(tracks)} tracks")
+    cb(100, tr("{n} tracks", n=len(tracks)))
     return roots

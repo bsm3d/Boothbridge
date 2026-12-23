@@ -1,8 +1,9 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.2.0
+# Version du fichier : 1.3.0
 # Fonction du fichier : Checks dropping files or folders on the main window, the tree tooltips and the theme checkbox indicators.
 
+import json
 import os
 import time
 import unittest
@@ -82,6 +83,50 @@ class DropTests(unittest.TestCase):
         self.assertTrue(event.isAccepted())
         self.assertEqual(Path(self.main.src.text()), m3u)
         self.assertTrue(self.main.nodes)
+
+    def test_a_file_that_cannot_be_read_does_not_take_the_place_of_the_collection(self):
+        m3u = self.root / "set.m3u"
+        audio = self.root / "a.wav"
+        audio.write_bytes(b"RIFF")
+        m3u.write_text(f"#EXTM3U\n{audio}\n", encoding="utf-8")
+        drop(self.main, m3u)
+        self.settle()
+        shown = self.main.src.text()
+        self.assertEqual(Path(shown), m3u)
+        notes = self.root / "notes.txt"
+        notes.write_text("nothing to read", encoding="utf-8")
+        with patch.object(QMessageBox, "critical") as box:
+            self.main.open_dropped(str(notes))
+            self.settle()
+        self.assertIn("notes.txt is not a collection", box.call_args.args[2])
+        self.assertEqual(self.main.src.text(), shown)
+        self.assertEqual(self.main.sync()["source_path"], shown)
+        self.assertIsNone(self.main.src_prev)
+        self.main.open_dropped(str(self.root / "gone.nml"))
+        self.assertEqual(self.main.src.text(), shown)
+
+    def test_a_project_with_data_of_another_edition_says_so(self):
+        from djapp.sources import project
+
+        plain = self.root / "plain.json"
+        project.save(str(plain), [Node("playlist", "Set", tracks=[make_track(self.root, "a", 1)])], {})
+        doc = json.loads(plain.read_text(encoding="utf-8"))
+        self.assertNotIn("unknown", project.read(str(plain), "", None)[1])
+        doc["tree"][0]["zebra"] = [1, 2]
+        doc["tree"][0]["alpha"] = {"x": 1}
+        other = self.root / "other.json"
+        other.write_text(json.dumps(doc), encoding="utf-8")
+        self.assertEqual(project.read(str(other), "", None)[1]["unknown"], ["alpha", "zebra"])
+        with patch.object(QMessageBox, "information") as box:
+            self.main.open_dropped(str(other))
+            self.settle()
+            wait_for(self.app, lambda: box.called, 5)
+        self.assertIn("does not read (alpha, zebra)", box.call_args.args[2])
+        with patch.object(QMessageBox, "information") as box:
+            self.main.open_dropped(str(plain))
+            self.settle()
+            self.app.processEvents()
+        box.assert_not_called()
 
     def test_a_cdj_key_opens_as_a_key_and_so_does_a_folder_inside_it(self):
         music, cache, key = self.root / "music", self.root / "cache", self.root / "key"

@@ -1,10 +1,11 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.2.0
+# Version du fichier : 1.3.0
 # Fonction du fichier : Checks the playlist details panel of the window, run offscreen against copied track data.
 
 import copy
 import os
+import tempfile
 import unittest
 from unittest.mock import patch
 
@@ -192,6 +193,26 @@ class PlaylistDetailsTests(unittest.TestCase):
             self.window.double(item, C_TAG)
         play.assert_not_called()
 
+    def test_files_that_are_not_added_are_told(self):
+        with tempfile.TemporaryDirectory() as folder:
+            a, b, c = (os.path.join(folder, n) for n in ("a.wav", "b.wav", "c.mp4"))
+            for path in (a, b, c):
+                with open(path, "wb") as f:
+                    f.write(b"RIFF")
+            self.window.add_paths([a])
+            self.assertEqual(len(self.node.tracks), 2)
+            self.assertNotIn("left out", self.window.count.text())
+            self.window.add_paths([a, b, c])
+            self.app.processEvents()
+            self.assertEqual(len(self.node.tracks), 3)
+            self.assertEqual(
+                self.window.count.text(),
+                "1 file(s) already in the playlist. 1 file(s) left out: only AAC, AIFF, FLAC, M4A, MP3, OGG, WAV are added.",
+            )
+            self.window.add_paths([c])
+            self.assertEqual(self.window.count.text(), "1 file(s) left out: only AAC, AIFF, FLAC, M4A, MP3, OGG, WAV are added.")
+            self.assertEqual(len(self.node.tracks), 3)
+
     def test_playlist_edits_can_be_undone_and_redone_in_order(self):
         second = Track(title="Second", path="second.mp3")
         third = Track(title="Third", path="third.mp3")
@@ -359,7 +380,7 @@ class PlaylistDetailsTests(unittest.TestCase):
         self.track.title = "Changed title"
         self.track.cues[0].start = 5000
         self.node.tracks[:] = [second, Track(title="Added track", path="added.mp3")]
-        self.window.where[id(self.track)] = "stale-path"
+        self.window.where[self.track] = "stale-path"
 
         with patch.object(QMessageBox, "question", return_value=QMessageBox.Yes):
             self.window.reload_playlist()
@@ -367,7 +388,7 @@ class PlaylistDetailsTests(unittest.TestCase):
         self.assertEqual(self.node.tracks, [self.track, second])
         self.assertEqual((self.track.title, self.track.cues[0].start), ("Test track", 1200))
         self.assertEqual(self.window.current(), self.track)
-        self.assertNotEqual(self.window.where[id(self.track)], "stale-path")
+        self.assertNotEqual(self.window.where[self.track], "stale-path")
         self.assertEqual(self.window.player.track, self.track)
         self.assertFalse(self.engine.path)
 

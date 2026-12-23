@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.2.0
+# Version du fichier : 1.3.0
 # Fonction du fichier : Checks audio files for header and stream integrity in isolated processes, with an optional ClamAV scan.
 
 # read-only header and full-stream checks; decoder acceptance is not a checksum
@@ -281,13 +281,18 @@ def scan(
     memory_mb=1024,
 ) -> list[Result]:
     files = list(paths)
+    lost = []
     if folder:
         if not os.path.isdir(folder):
             raise OSError(f"Audio folder does not exist: {folder}")
         files = []
 
+        # attention -> bug = one sub-folder that cannot be listed (System Volume Information at the root of a disk)
+        # stopped the whole check before its first file. It is a line of the results and the walk goes on
         def walk_error(error):
-            raise error
+            lost.append(
+                Result(getattr(error, "filename", None) or folder, "Unreadable", str(error))
+            )
 
         for root, dirs, names in os.walk(folder, onerror=walk_error):
             _cancel(cancel)
@@ -309,4 +314,4 @@ def scan(
             progress(
                 int((index + 1) * 100 / len(files)), f"{index + 1}/{len(files)}: {path}"
             )
-    return results
+    return results + lost

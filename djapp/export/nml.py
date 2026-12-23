@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.2.0
+# Version du fichier : 1.3.0
 # Fonction du fichier : Writes the Traktor collection.nml export (NML 19) with tracks, cues, beat grids and folders.
 
 from __future__ import annotations
@@ -20,6 +20,7 @@ from .common import clean, copy_tracks, start, where, write_xml
 from .files import Report, keep_original
 from .fit import fit
 from .manifest import Manifest
+from ..i18n import tr
 
 RB_TO_COLOR = {v: k for k, v in COLOR_TO_RB.items()}
 
@@ -198,7 +199,7 @@ def export(
             out,
             rep,
             verify,
-            lambda i, n, info="": cb(80 * i // n, f"Copying audio files {i}/{n} {info}".strip()),
+            lambda i, n, info="": cb(80 * i // n, tr("Copying audio files {i}/{n} {info}", i=i, n=n, info=info).strip()),
             cancel,
             man,
         )
@@ -224,5 +225,5 @@ def export(
     write_xml(root, rep.path, '<?xml version="1.0" encoding="UTF-8" standalone="no" ?>')
     if man:
         man.add(rep.path)
-    cb(100, f"{len(tracks)} tracks written")
+    cb(100, tr("{n} tracks written", n=len(tracks)))
     return rep

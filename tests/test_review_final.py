@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.2.0
+# Version du fichier : 1.3.0
 # Fonction du fichier : Regression tests from the last review: hostile covers, exports after failed writes, damaged iTunes and Engine files.
 
 # regressions found by the review before the release build: a hostile cover that aborted a whole export, an
@@ -75,6 +75,68 @@ class FailedWriteTests(unittest.TestCase):
                 cfg(anlz_processes=1),
             )
         self.assertLess(len(ran), 5)
+
+    # attention -> bug = the analyses were kept in memory until the audio was copied: a Cancel during the copy lost
+    # them all, and the count of the analyses stood still for the whole copy
+    def test_analyses_made_before_a_cancel_are_kept_for_the_next_export(self):
+        temp, root = tmp()
+        self.addCleanup(temp.cleanup)
+        music, cache = root / "music", root / "cache"
+        music.mkdir()
+        cache.mkdir()
+        tracks = [make_track(music, f"t{i}", i + 1) for i in range(3)]
+        said = []
+
+        # the copy waits for the three analyses, then the user cancels
+        def stopped(copies, _verify, _cancel, progress, _man):
+            end = time.monotonic() + 30
+            while time.monotonic() < end and not (said and "analysed 3/3" in said[-1]):
+                time.sleep(0.05)
+                progress(0, len(copies), "")
+            raise usb.Cancelled()
+
+        with inline(cache), patch.object(usb, "copy_all", stopped), self.assertRaises(usb.Cancelled):
+            export.run(
+                "CDJ/USB",
+                [Node("playlist", "P", tracks=tracks)],
+                str(root / "key"),
+                cfg(anlz_processes=2),
+                progress=lambda _percent, message: said.append(message),
+            )
+        self.assertIn("copied 0/3", said[-1])
+        self.assertIn("analysed 3/3", said[-1])
+        self.assertEqual(len(list(cache.rglob("*.DAT"))), 3)
+        self.assertEqual(len(list(cache.rglob("*.EXT"))), 3)
+        made = []
+        real = usb.anlz_job
+        with inline(cache), patch.object(usb, "anlz_job", lambda t, p: (made.append(p), real(t, p))[1]):
+            rep = export.run("CDJ/USB", [Node("playlist", "P", tracks=tracks)], str(root / "key2"), cfg())
+        self.assertEqual(made, [])
+        self.assertEqual(rep.cached, 3)
+        self.assertEqual(rep.errors, [])
+
+    def test_a_cache_that_cannot_be_written_does_not_stop_the_export(self):
+        temp, root = tmp()
+        self.addCleanup(temp.cleanup)
+        music, cache = root / "music", root / "cache"
+        music.mkdir()
+        cache.mkdir()
+        tracks = [make_track(music, f"t{i}", i + 1) for i in range(2)]
+
+        def full(*_args, **_kwargs):
+            raise OSError(28, "No space left on device (injected)")
+
+        real = usb.analyse_to_cache
+
+        def no_room(t, path, store, cache_id):
+            with patch.object(usb, "write_atomic", full):
+                return real(t, path, store, cache_id)
+
+        self.assertIsNotNone(no_room(tracks[0], "/a.flac", str(cache), "x")[0])
+        self.assertEqual(list(cache.rglob("x.*")), [])
+        kept = usb.analyse_to_cache(tracks[0], "/a.flac", str(cache), "y")
+        self.assertEqual(kept, (None, None, True))
+        self.assertEqual(len(list(cache.rglob("y.*"))), 2)
 
 
 # ------------------------------------------------

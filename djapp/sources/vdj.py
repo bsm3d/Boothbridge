@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.2.0
+# Version du fichier : 1.3.0
 # Fonction du fichier : Reader for VirtualDJ data: the database.xml tracks with cue points and analysis, and playlists on disk.
 
 # database.xml holds every track, its cues (Poi) and analysis (Scan). Playlists: Playlists/*.m3u and Folders/**/*.vdjfolder, folder tree kept.
@@ -16,6 +16,7 @@ from defusedxml import DefusedXmlException
 
 from .. import keys
 from ..model import CUE, LOOP, Cue, Node, Track
+from ..mp3time import from_vdj
 from . import (
     MAX_CUES,
     MAX_TRACKS,
@@ -23,6 +24,7 @@ from . import (
     Stream,
     check_size,
     is_link,
+    note_lead,
     num,
     position,
     relocate,
@@ -31,6 +33,7 @@ from . import (
     unix_date,
 )
 from .m3u import read_text
+from ..i18n import tr
 
 log = logging.getLogger(__name__)
 
@@ -154,6 +157,7 @@ def read_vdjfolder(path: str, by_path: dict[str, Track], found) -> list[Track]:
                 duration=num(length),
                 bpm=num(bpm),
             )
+            note_lead(t)
             by_path[os.path.normcase(p)] = t
         out.append(t)
     return out
@@ -181,6 +185,7 @@ def read_m3u(path: str, by_path: dict[str, Track], found) -> list[Track]:
                 path=found(p) if callable(found) else relocate(p, found),
                 title=os.path.splitext(os.path.basename(p))[0],
             )
+            note_lead(t)
             by_path[os.path.normcase(p)] = t
         out.append(t)
     return out
@@ -237,11 +242,11 @@ def load(
         db = path
     everything = []
     if os.path.isfile(db):
-        cb(10, "Reading database.xml...")
+        cb(10, tr("Reading database.xml..."))
         check_size(db)
 
         def tick(fraction: float):
-            cb(10 + int(80 * fraction), f"Reading {len(everything)} tracks")
+            cb(10 + int(80 * fraction), tr("Reading {n} tracks", n=len(everything)))
 
         with Stream(db, None, tick) as s:
             for event, el in s:
@@ -255,6 +260,8 @@ def load(
                     s.count("cue points", len(t.cues), MAX_CUES)
                     key = os.path.normcase(t.path)
                     t.path = found(t.path)
+                    note_lead(t)
+                    from_vdj(t)
                     by_path[key] = t
                     everything.append(t)
                     s.release()
@@ -263,7 +270,7 @@ def load(
     if path.lower().endswith((".vdjfolder", ".m3u", ".m3u8")):
         reader = read_vdjfolder if path.lower().endswith(".vdjfolder") else read_m3u
         tl = reader(path, by_path, found)
-        cb(100, f"{len(tl)} tracks")
+        cb(100, tr("{n} tracks", n=len(tl)))
         return (
             [Node("playlist", os.path.splitext(os.path.basename(path))[0], tracks=tl)]
             if tl
@@ -279,5 +286,5 @@ def load(
                 nodes.append(Node("folder", sub, children=kids))
     if everything:
         nodes.append(Node("playlist", "All tracks", tracks=everything))
-    cb(100, f"{len(by_path)} tracks")
+    cb(100, tr("{n} tracks", n=len(by_path)))
     return nodes

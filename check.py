@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.2.0
+# Version du fichier : 1.3.0
 # Fonction du fichier : Local regression gate that runs Ruff, compileall and the test suite on the djapp package.
 
 # fail-fast local regression gate: python check.py
@@ -13,13 +13,15 @@ import sys
 from pathlib import Path
 
 
-# the tests are in tests/ next to djapp, or in the Boothbridge-tests folder beside the program folder
+# the tests are in tests/ next to djapp, or in the folder beside the program folder that bears its name and -tests
+# attention -> bug = a program folder with another name was sent to the tests of Boothbridge
 def test_place(root: Path) -> tuple[Path, dict]:
     if (root / "tests").is_dir():
         return root, {}
     paths = [str(root), *filter(None, os.environ.get("PYTHONPATH", "").split(os.pathsep))]
     env = {"APP_ROOT": str(root), "PYTHONPATH": os.pathsep.join(paths)}
-    return root.parent / "Boothbridge-tests", env
+    beside = root.parent / (root.name + "-tests")
+    return (beside if beside.is_dir() else root.parent / "Boothbridge-tests"), env
 
 
 def main() -> int:
@@ -39,8 +41,10 @@ def main() -> int:
             tests_cwd,
             tests_env,
         ),
-        ("Diff", ["git", "--no-pager", "diff", "--check"], root, {}),
     ]
+    # a folder that is not a repository has nothing to compare with
+    if (root / ".git").exists():
+        steps.append(("Diff", ["git", "--no-pager", "diff", "--check"], root, {}))
     for name, command, cwd, extra in steps:
         print(f"\n=== {name} ===", flush=True)
         try:
