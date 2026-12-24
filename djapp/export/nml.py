@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.3.0
+# Version du fichier : 1.4.0
 # Fonction du fichier : Writes the Traktor collection.nml export (NML 19) with tracks, cues, beat grids and folders.
 
 from __future__ import annotations

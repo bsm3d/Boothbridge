@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.3.0
+# Version du fichier : 1.4.0
 # Fonction du fichier : Qt dialogs for options, collection check, log, usage and about, plus the key and player settings choices.
 
 from __future__ import annotations

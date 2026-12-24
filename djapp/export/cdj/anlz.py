@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.3.0
+# Version du fichier : 1.4.0
 # Fonction du fichier : Prepares the ANLZ0000.DAT and .EXT analysis files of a CDJ export: folder, waveforms and cue colours, handed to the native core that writes them.
 
 # The sections are written by core/anlz.inc and core/anlz_build.inc, from rekordbox exports checked against the track content.

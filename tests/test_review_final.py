@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.3.0
+# Version du fichier : 1.4.0
 # Fonction du fichier : Regression tests from the last review: hostile covers, exports after failed writes, damaged iTunes and Engine files.
 
 # regressions found by the review before the release build: a hostile cover that aborted a whole export, an

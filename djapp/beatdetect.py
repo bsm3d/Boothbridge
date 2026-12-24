@@ -1,11 +1,12 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.3.0
+# Version du fichier : 1.4.0
 # Fonction du fichier : Detects tempo and first beat of tracks without a beat grid, by autocorrelation of the onset curve.
 
 #
-# Autocorrelation finds a period in the onset curve; nearby candidates refine the
-# tempo and phase. Drifting live recordings still need a manual grid
+# The kicks, snares and hats are looked for in three bands. Autocorrelation finds periods in their onset curve, a weighted
+# score picks one, and a straight line through the beats of the whole track gives the tempo and the first beat.
+# Drifting live recordings still need a manual grid
 
 from __future__ import annotations
 
@@ -27,11 +28,17 @@ except ImportError:  # numpy is a requirement  # pragma: no cover
     np = None
 
 HOP = 32  # onset curve step, in samples of the decoded signal
-SMOOTH_MS = 6.0  # amplitude smoothing, wider than a click and narrower than a hi-hat
+# the envelope of each band (low, mid, high) is averaged over the first length, and its rise is measured over the second, in ms.
+# A kick drum takes longer to rise in the low band
+BAND_MS = ((14.5, 11.6), (8.7, 5.8), (8.7, 5.8))
+# share of each band in the curve the tempo is looked for in. The mid band holds the attack of the kick and the snare
+BAND_MIX = (0.3, 1.0, 0.3)
+# a band 60 dB under the loudest one is not brought up to its level
+BAND_FLOOR = 0.001
+# from the middle of the rise in the mid band to where Traktor puts its marker, in seconds: the median gap is then 0.2 ms
+ATTACK = 0.0030
 MIN_BPM, MAX_BPM = 60.0, 200.0
 OCTAVE_LIMIT = 185.0  # a faster result is the off-beat subdivision of the real tempo
-# above, weak odd pulses mean half the tempo
-ALTERNATION_BPM, ALTERNATION_RATIO = 140.0, 0.6
 # a tempo is preferred near 120, not at half or double
 PRIOR_BPM = 120.0
 # log compression of the amplitude, lower keeps loud kicks above quiet hats
@@ -39,15 +46,23 @@ COMPRESSION = 8.0
 MIN_SECONDS = 8.0
 PHASE_BINS = 96
 REFINE_SPAN = 0.03  # candidate tempos around the autocorrelation peak, relative
-# BPM: an integer tempo wins when it explains the onsets almost as well
+# BPM: an integer tempo this close is taken when the track holds it
 INTEGER_TOLERANCE = 0.05
-# "almost as well": the share of the fold concentration of the measured tempo that the integer one must reach
-INTEGER_HOLDS = 0.9
+# ms: the grid of the integer tempo may be this far from the measured one at both ends of the track
+INTEGER_SLACK = 5.0
+# the line through the beats: how far from its place a beat is looked for (share of a beat), and the distance in ms from which
+# a beat starts to count less, wider for the first pass
+FIT_REACH = 0.06
+FIT_SCALES = (18.0, 6.0, 6.0, 6.0)
+# how many times stronger the off-beat must be to be taken for the beat
+KICK_RATIO = 2.0
 
 # Reliability: fold concentration alone never passed 0.3 on real music, so a correct tempo was refused. A real grid stands out from neighbouring tempos (prominence).
 # Every part of the track must give the same tempo (live bands drift 1 to 5 %). Thresholds from 132 tracks with a known tempo, 7 live recordings, 5 long pieces.
 # Tempo spread between parts: full score up to OK, none from END.
 STEADY_OK, STEADY_END = 0.004, 0.012
+# full score when the chosen tempo leads the next candidate by this much in rank_candidates
+CLEAR_LEAD = 3.0
 RELIABLE_AT = 0.3
 # from here a fast result can also be read at half the tempo, and the user may prefer it
 HALF_OFFER_BPM = 135.0
@@ -66,56 +81,97 @@ class BeatResult:
         return self.confidence >= RELIABLE_AT
 
 # --------------------------------------------------------
+# mean over size frames, centred, same length
+def smoothed(x, size: int):
+    return np.convolve(x, np.ones(size) / size, mode="same") if size > 1 else x
+
+# how fast the level of a band rises, per frame. The rise over lag frames is put in its middle
+def rise(envelope, size: int, lag: int):
+    level = np.log1p(COMPRESSION * smoothed(envelope, size))
+    up = np.zeros(len(level))
+    first = lag - lag // 2
+    up[first : first + len(level) - lag] = np.maximum(0.0, level[lag:] - level[:-lag])
+    return up
+
+# the onset curves of the low, mid and high band, their mix, and the time of the first value in seconds.
+# attention -> bug = one curve of the whole signal hid the kick under a held bass: 1 reliable grid in 5 was more than 10 ms
+# off the kicks. The attack of a kick is clear between 200 and 2500 Hz
+def onset_curves(y, rate: int):
+    from .analysis import filters
+
+    y = np.asarray(y, dtype="float32")
+    size = len(y) // HOP
+    if size < 100 or float(np.abs(y).max()) <= 1e-9:
+        raise ValueError("The track is silent")
+    step = HOP / rate
+    bands = []
+    for envelope, (mean_ms, lag_ms) in zip(native.bands(y[: size * HOP], *filters(rate), size), BAND_MS):
+        # the loudest band has its peak at 1
+        reference = max(float(np.percentile(envelope, 99)), BAND_FLOOR)
+        frames = max(1, round(mean_ms / 1000 / step)) | 1
+        curve = rise(envelope / reference, frames, max(1, round(lag_ms / 1000 / step)))
+        mean = float(curve.mean())
+        bands.append(curve / mean if mean > 0 else curve)
+    mix = sum(share * curve for share, curve in zip(BAND_MIX, bands))
+    return mix, bands, 0.5 * step + ATTACK
+
 # onset strength per HOP samples and the time offset of its first value, in seconds
 def onset_curve(y, rate: int):
-    win = max(3, round(rate * SMOOTH_MS / 1000))
-    a = np.abs(np.asarray(y, dtype="float64"))
-    csum = np.concatenate(([0.0], np.cumsum(a)))
-    smooth = (csum[win:] - csum[:-win]) / win
-    reference = float(np.percentile(smooth, 99)) if len(smooth) else 0.0
-    if reference <= 1e-9:
-        raise ValueError("The track is silent")
-    level = np.log1p(COMPRESSION * smooth / reference)[::HOP]
-    flux = np.maximum(0.0, np.diff(level))
-    # keeps the peaks, drops the swell
-    flux -= np.convolve(flux, np.ones(41) / 41, mode="same") * 0.5
-    flux = np.maximum(flux, 0.0)
-    origin = (0.5 * HOP + win / 2) / rate
-    return flux, origin
+    mix, _bands, origin = onset_curves(y, rate)
+    return mix, origin
 
 def half_tempo(bpm: float) -> float | None:
     return round(bpm / 2, 4) if bpm >= HALF_OFFER_BPM else None
 
-# Each candidate tempo gets a weighted sum: fold concentration and prominence, distance from 120 BPM, regularity of odd and even pulses.
-# Also support from the other candidates (double, half, 3:2 or 4:3 away) and the autocorrelation at it and its multiples. Weights fitted on 3102 tagged tracks.
-# Held out by source: 94 % right against 92 % for concentration times a 120 BPM prior, which this replaces.
-RANK_LAGS = (0.5, 2 / 3, 0.75, 1.5, 4 / 3, 2.0, 3.0, 4.0)
+# from these shares of balance between odd and even beats they count as equal, and what half the tempo then loses
+EVEN_LOW, EVEN_MID, EVEN_DROP = 0.9, 0.95, 12.0
+
+# Each candidate tempo gets a weighted sum: fold concentration and prominence, distance from 120 BPM, regularity of odd and even pulses
+# and strength of the off-beat, in the mix and in each band. Also support from the other candidates (double, half, 3:2 or 4:3 away)
+# and the autocorrelation at it and its multiples. Weights fitted on 3712 tracks of a Traktor collection.
+# Judged on the shop left out of the fit: 92.8 % right, against 91.3 % for the one curve and the weights this replaces
+RANK_LAGS = (1 / 3, 0.5, 2 / 3, 0.75, 1.5, 4 / 3, 2.0, 3.0, 4.0)
 RANK_WEIGHTS = {
-    "octaves": -0.13228,
-    "octaves2": -5.00273,
-    "log_peak": 0.91557,
-    "log_prominence": 0.15238,
-    "alternation": 1.84708,
-    "peak_share": 5.82778,
-    "prominence_share": 0.63527,
-    "fast": -0.42535,
-    "very_fast": -0.11857,
-    "double_support": 1.82110,
-    "three_two_support": 0.17725,
-    "four_three_support": -2.94396,
-    "first": 1.80441,
-    "second": 1.53981,
-    "third": 0.24743,
-    "lag": 1.46981,
-    "lag_share": -0.09956,
-    "lag_x0.5": 0.94772,
-    "lag_x0.667": -1.88265,
-    "lag_x0.75": 1.30249,
-    "lag_x1.5": 0.17458,
-    "lag_x1.333": -1.12034,
-    "lag_x2": 0.45420,
-    "lag_x3": 1.88204,
-    "lag_x4": 2.06118,
+    "octaves": -0.03429,
+    "octaves2": -2.82437,
+    "octaves3": 1.77406,
+    "octaves4": -3.72559,
+    "log_peak": 0.71106,
+    "log_prominence": 0.13100,
+    "alternation": -0.92511,
+    "alternation2": -1.34230,
+    "peak_share": 1.78469,
+    "prominence_share": 0.35173,
+    "fast": 0.21568,
+    "very_fast": -0.78117,
+    "double_support": 4.96767,
+    "three_two_support": 6.29684,
+    "four_three_support": 4.24877,
+    "double_prominence": 0.25791,
+    "half_prominence": 0.03459,
+    "first": 1.38842,
+    "second": 1.66209,
+    "third": 0.75881,
+    "lag": 1.11190,
+    "lag_share": 1.51248,
+    "lag_x0.333": -1.46861,
+    "lag_x0.5": 3.14835,
+    "lag_x0.667": -1.68923,
+    "lag_x0.75": 0.98684,
+    "lag_x1.5": 1.90793,
+    "lag_x1.333": -0.61160,
+    "lag_x2": 1.26438,
+    "lag_x3": 0.78456,
+    "lag_x4": 0.44914,
+    "low_peak": 0.67046,
+    "low_alternation": -0.75761,
+    "low_offbeat": -1.38717,
+    "mid_peak": 0.61871,
+    "mid_alternation": -0.63052,
+    "mid_offbeat": 0.43836,
+    "high_peak": 1.02893,
+    "high_alternation": 0.64546,
+    "high_offbeat": -0.23148,
 }
 
 # --------------------------------------------------------
@@ -131,7 +187,7 @@ def autocorrelation(flux):
     ac /= np.maximum(1, n - np.arange(n))
     return ac
 
-def candidate_periods(flux, step: float, count: int = 5, ac=None) -> list[float]:
+def candidate_periods(flux, step: float, count: int = 8, ac=None) -> list[float]:
     n = len(flux)
     if ac is None:
         ac = autocorrelation(flux)
@@ -172,50 +228,103 @@ def support(peaks, bpms, i: int, *ratios: float) -> float:
         if j != i and any(abs(bpms[j] / (bpms[i] * r) - 1) <= 0.03 for r in ratios)
     )
 
-# the score of each candidate (lags from candidate_periods), in the same order. Each one is measured
+# the histograms of the onsets over a lattice of beats beats, for each period: PHASE_BINS bins a beat
+def beat_folds(flux, periods, beats: int):
+    bins = PHASE_BINS * beats
+    bits = min(36, 62 - (len(flux) * bins).bit_length())
+    return native.phase_hist(flux, bits, bins, [math.ceil((1 << bits) * PHASE_BINS / p) for p in periods])
+
+# each bin with its two neighbours, on a circle
+def around(hist):
+    return hist + np.roll(hist, 1) + np.roll(hist, -1)
+
+# weaker over stronger of two pulses that sit half the histogram apart, at the stronger place of a beat: close to 0 when every other
+# pulse is an off-beat, close to 1 when they weigh the same
+def balance(hist) -> float:
+    half = len(hist) // 2
+    wide = around(hist)
+    at = int(np.argmax(wide[:half] + wide[half:]))
+    a, b = float(wide[at]), float(wide[at + half])
+    return min(a, b) / max(a, b, 1e-12)
+
+# share of the onsets at the beat, balance of odd and even beats, and onsets half a beat later against those on the beat
+def beat_shape(hist):
+    beat = around(hist[:PHASE_BINS] + hist[PHASE_BINS:])
+    at = int(np.argmax(beat))
+    middle = PHASE_BINS // 2
+    off = float(beat[(at + np.arange(middle - 4, middle + 5)) % PHASE_BINS].max())
+    top = max(float(beat[at]), 1e-12)
+    return top / max(float(hist.sum()), 1e-12), balance(hist), off / top
+
+# what the score of each candidate is made of (lags from candidate_periods), in the same order. Each one is measured
 # again around its lag, then compared with the others
-def rank_candidates(flux, step: float, ac, lags: list[float]):
+def candidate_measures(flux, step: float, ac, lags: list[float], bands=()):
     scan = [refine_scan(flux, lag) for lag in lags]
     periods = [s[0] for s in scan]
     bpms = [60 / (p * step) for p in periods]
     peaks = np.array([s[1] for s in scan])
     prominences = np.array([s[2] for s in scan])
     base = max(float(ac[0]), 1e-12)
+    pairs, fours = beat_folds(flux, periods, 2), beat_folds(flux, periods, 4)
+    shapes = [[beat_shape(h) for h in beat_folds(band, periods, 2)] for band in bands]
 
-    # the autocorrelation at the lag of each candidate and at its multiples
+    # the autocorrelation around the lag of each candidate and its multiples
     def at_lag(lag):
-        k = round(lag)
-        return float(ac[k]) / base if 1 <= k < len(ac) else 0.0
+        k = int(lag)
+        return float(ac[max(0, k - 1) : k + 3].max()) / base if k + 3 < len(ac) else 0.0
 
     at = [{r: at_lag(lag * r) for r in (1.0, *RANK_LAGS)} for lag in lags]
     best_lag = max(max(a[1.0] for a in at), 1e-12)
     top_peak, top_prominence = max(peaks.max(), 1e-12), max(prominences.max(), 1e-12)
-    scores = []
+    found = []
     for i, bpm in enumerate(bpms):
         octaves = math.log2(bpm / PRIOR_BPM)
-        w = RANK_WEIGHTS
-        score = (
-            w["octaves"] * octaves
-            + w["octaves2"] * octaves**2
-            + w["log_peak"] * math.log(peaks[i] + 1e-6)
-            + w["log_prominence"] * math.log(prominences[i] + 1e-6)
-            + w["alternation"] * alternation(flux, periods[i])
-            + w["peak_share"] * peaks[i] / top_peak
-            + w["prominence_share"] * prominences[i] / top_prominence
-            + w["fast"] * (bpm > 140.0)
-            + w["very_fast"] * (bpm > OCTAVE_LIMIT)
-            + w["double_support"] * support(peaks, bpms, i, 2.0, 0.5)
-            + w["three_two_support"] * support(peaks, bpms, i, 1.5, 1 / 1.5)
-            + w["four_three_support"] * support(peaks, bpms, i, 4 / 3, 0.75)
-            + w["first"] * (i == 0)
-            + w["second"] * (i == 1)
-            + w["third"] * (i == 2)
-            + w["lag"] * at[i][1.0]
-            + w["lag_share"] * at[i][1.0] / best_lag
-        )
+        four = fours[i]
+        m = {
+            "octaves": octaves,
+            "octaves2": octaves**2,
+            "octaves3": octaves**3,
+            "octaves4": octaves**4,
+            "log_peak": math.log(peaks[i] + 1e-6),
+            "log_prominence": math.log(prominences[i] + 1e-6),
+            "alternation": balance(pairs[i]),
+            "alternation2": balance(four),
+            "peak_share": peaks[i] / top_peak,
+            "prominence_share": prominences[i] / top_prominence,
+            "fast": bpm > 140.0,
+            "very_fast": bpm > OCTAVE_LIMIT,
+            "double_support": support(peaks, bpms, i, 2.0, 0.5),
+            "three_two_support": support(peaks, bpms, i, 1.5, 1 / 1.5),
+            "four_three_support": support(peaks, bpms, i, 4 / 3, 0.75),
+            "double_prominence": support(prominences, bpms, i, 2.0),
+            "half_prominence": support(prominences, bpms, i, 0.5),
+            "first": i == 0,
+            "second": i == 1,
+            "third": i == 2,
+            "lag": at[i][1.0],
+            "lag_share": at[i][1.0] / best_lag,
+        }
         for r in RANK_LAGS:
-            score += w[lag_key(r)] * at[i][r]
-        scores.append(score)
+            m[lag_key(r)] = at[i][r]
+        for name, shape in zip(("low", "mid", "high"), shapes):
+            share, balanced, off = shape[i]
+            m[name + "_peak"] = math.log(share + 1e-6)
+            m[name + "_alternation"] = balanced
+            m[name + "_offbeat"] = off
+        found.append({k: float(v) for k, v in m.items()})
+    return periods, found
+
+# the score of each candidate, in the same order. Without the bands, what they measure does not count
+def rank_candidates(flux, step: float, ac, lags: list[float], bands=()):
+    periods, found = candidate_measures(flux, step, ac, lags, bands)
+    scores = [sum(RANK_WEIGHTS[k] * v for k, v in m.items()) for m in found]
+    # pulses that all weigh the same, kick drum included, are the beat: half their tempo is not a rival
+    for fast, m in zip(periods, found):
+        low, mid = (m.get(band + "_alternation", m["alternation"]) for band in ("low", "mid"))
+        if 60 / (fast * step) <= OCTAVE_LIMIT and low >= EVEN_LOW and mid >= EVEN_MID:
+            for i, slow in enumerate(periods):
+                if abs(slow / (2 * fast) - 1) <= 0.02:
+                    scores[i] -= EVEN_DROP
     return periods, scores
 
 def lag_key(ratio: float) -> str:
@@ -288,14 +397,14 @@ def consistency(flux, period: float, parts: int):
     return (max(periods) - min(periods)) / (sum(periods) / parts), min(clarity)
 
 # --------------------------------------------------------
-def confidence_of(spread: float, prominence: float) -> float:
+def confidence_of(spread: float, prominence: float, lead: float = CLEAR_LEAD) -> float:
     strength = max(0.0, min(1.0, prominence - 1.0))
     steadiness = (
         1.0
         if spread <= STEADY_OK
         else max(0.0, 1.0 - (spread - STEADY_OK) / (STEADY_END - STEADY_OK))
     )
-    return strength * steadiness
+    return strength * steadiness * max(0.0, min(1.0, lead / CLEAR_LEAD))
 
 # where the beats fall in the onset curve, in frames, within [0, period). offset is the
 # index of flux[0] in the whole curve, so that parts of a track share one lattice
@@ -316,17 +425,54 @@ def beat_phase(flux, period: float, offset: int = 0) -> float:
     return (centre + 0.5) / bins * period % period
 
 # --------------------------------------------------------
-# sharpens the tempo: a period that is slightly off moves the beats of the second half of
-# the track against those of the first half, and that shift tells how much to correct
-def correct_drift(flux, period: float) -> float:
-    half = len(flux) // 2
-    for _ in range(3):
-        shift = beat_phase(flux[half:], period, half) - beat_phase(
-            flux[:half], period, 0
-        )
-        shift = (shift + period / 2) % period - period / 2
-        period *= 1 + shift / half
-    return period
+# where the onset nearest to each beat of the lattice peaks: the beat numbers, the distances in frames and the strengths
+def beat_offsets(flux, period: float, phase: float):
+    beats = np.arange(int((len(flux) - 1 - phase) // period) + 1)
+    places = phase + period * beats
+    reach = max(3, int(period * FIT_REACH))
+    index = np.clip(
+        np.rint(places).astype(int)[:, None] + np.arange(-reach, reach + 1), 1, len(flux) - 2
+    )
+    peak = index[np.arange(len(beats)), flux[index].argmax(axis=1)]
+    before, top, after = flux[peak - 1], flux[peak], flux[peak + 1]
+    centre = peak + (after - before) / np.maximum(before + top + after, 1e-12)
+    return beats, centre - places, top
+
+# The tempo and the phase of a straight line through the beats of the whole track: (period, phase, slack), slack being how far, in
+# frames, the ends of the line may move by the scatter of the beats. A beat far from the line hardly counts (Cauchy weights), so a
+# break, a fill or an edit does not pull it.
+# attention -> bug = the tempo was corrected by the shift between the two halves of the track: a part cut half a beat short looked
+# like a drift, and 1 reliable track in 14 came out more than 0.02 BPM off
+def fit_beats(flux, period: float, step: float):
+    phase = beat_phase(flux, period)
+    slack = 0.0
+    loud = flux[flux > 0]
+    if len(flux) < 8 * period or not len(loud):
+        return period, phase, slack
+    ceiling = float(np.percentile(loud, 98))
+    for scale in FIT_SCALES:
+        beats, gaps, strength = beat_offsets(flux, period, phase)
+        strength = np.minimum(strength, ceiling)
+        x = beats - beats.mean()
+        shift = slope = 0.0
+        for _ in range(6):
+            weight = strength / (1 + ((gaps - shift - slope * x) * step * 1000 / scale) ** 2) ** 2
+            total = float(weight.sum())
+            if total <= 0:
+                return period, phase, slack
+            mean_x, mean_gap = float((weight * x).sum()) / total, float((weight * gaps).sum()) / total
+            spread = float((weight * (x - mean_x) ** 2).sum())
+            if spread <= 0:
+                return period, phase, slack
+            slope = float((weight * (x - mean_x) * (gaps - mean_gap)).sum()) / spread
+            shift = mean_gap - slope * mean_x
+        noise = float((weight * (gaps - shift - slope * x) ** 2).sum()) / total
+        count = total**2 / float((weight**2).sum())
+        slack = math.sqrt(noise * total / (spread * max(count, 1.0))) * len(beats) / 2
+        phase += shift - slope * float(beats.mean())
+        period += slope
+        phase %= period
+    return period, phase, slack
 
 # ----------------------------------------------------------
 # first beat of the lattice with a real onset under it, in frames
@@ -342,23 +488,8 @@ def first_audible_beat(flux, period: float, phase: float) -> float:
     audible = np.nonzero(strength >= 0.3 * reference)[0] if reference > 0 else []
     return float(centres[audible[0]]) if len(audible) else phase
 
-# --------------------------------------------------------
-# weaker over stronger mean onset of the odd and even pulses of the lattice: close to 0 when
-# every other pulse is an off-beat, close to 1 when all pulses weigh the same
-def alternation(flux, period: float) -> float:
-    phase = beat_phase(flux, period)
-    count = int((len(flux) - phase) // period) + 1
-    centres = phase + period * np.arange(count)
-    radius = max(1, int(period * 0.08))
-    index = np.clip(
-        centres.astype(int)[:, None] + np.arange(-radius, radius + 1), 0, len(flux) - 1
-    )
-    strength = flux[index].max(axis=1)
-    even, odd = float(strength[0::2].mean()), float(strength[1::2].mean())
-    return min(even, odd) / max(even, odd, 1e-12)
-
-# A track made in a studio has a whole tempo and the measure lands a few hundredths beside it: the integer is taken when
-# it folds the onsets of the whole track about as sharply as the measured tempo does
+# A track made in a studio has a whole tempo and the measure lands a few thousandths beside it: the integer is taken when its
+# grid stays with the measured one from end to end
 # attention -> bug = the integer was taken without a look at the track: a rip at 127.96 came out at 128.000 with full
 # confidence, its grid 100 ms off the kicks at one end, its first beat found minutes into the track
 def snap_tempo(flux, period: float, step: float) -> float:
@@ -367,8 +498,29 @@ def snap_tempo(flux, period: float, step: float) -> float:
     if abs(bpm - nearest) > INTEGER_TOLERANCE:
         return period
     whole = 60 / (nearest * step)
-    sharp = concentration(fold(flux, period, PHASE_BINS))
-    return whole if concentration(fold(flux, whole, PHASE_BINS)) >= INTEGER_HOLDS * sharp else period
+    fitted, _phase, slack = fit_beats(flux, period, step)
+    allowed = max(INTEGER_SLACK / 1000 / step, 3 * slack)
+    return whole if abs(whole / fitted - 1) * len(flux) / 2 <= allowed else period
+
+# The beat or the off-beat: a hat between two kicks can have the sharper attack. The grid moves by half a beat when the low band and
+# the mid band together are much stronger there.
+# On 3038 tracks with a Traktor grid: 10 put right, 3 put wrong
+def on_kick(low, sharp, period: float, phase: float, step: float) -> float:
+    beat_ms = period * step * 1000
+
+    def strength(curve, before: float, after: float, move: int):
+        hist = fold(curve, period, PHASE_BINS)
+        near = np.arange(round(before / beat_ms * PHASE_BINS), round(after / beat_ms * PHASE_BINS) + 1)
+        return float(hist[(int(phase / period * PHASE_BINS) + move + near) % PHASE_BINS].sum())
+
+    # the low band rises later than the attack
+    here, there = (strength(low, -10, 30, m) * strength(sharp, -15, 15, m) for m in (0, PHASE_BINS // 2))
+    return (phase + period / 2) % period if there > KICK_RATIO * here else phase
+
+# the phase of a lattice whose period changes, the beat in the middle of the track staying where it is
+def pivot(phase: float, period: float, new: float, length: int) -> float:
+    middle = phase + period * round((length / 2 - phase) / period)
+    return middle % new
 
 # --------------------------------------------------------
 def detect(y, rate: int) -> BeatResult:
@@ -377,24 +529,27 @@ def detect(y, rate: int) -> BeatResult:
     if len(y) < MIN_SECONDS * rate:
         raise ValueError(f"The track is shorter than {MIN_SECONDS:g} seconds")
     pad = round(rate * 0.1)  # a beat at the very start still has a rising edge
-    flux, origin = onset_curve(np.concatenate((np.zeros(pad), y)), rate)
+    flux, bands, origin = onset_curves(np.concatenate((np.zeros(pad), y)), rate)
     origin -= pad / rate
     step = HOP / rate
     if float(flux.max()) <= 0:
         raise ValueError("No rhythmic content found")
     ac = autocorrelation(flux)
     periods, scores = rank_candidates(
-        flux, step, ac, candidate_periods(flux, step, ac=ac)
+        flux, step, ac, candidate_periods(flux, step, ac=ac), bands
     )
     period = periods[int(np.argmax(scores))]
-    period = snap_tempo(flux, correct_drift(flux, period), step)
-    bpm = 60 / (period * step)
-    if bpm > OCTAVE_LIMIT or (
-        bpm > ALTERNATION_BPM and alternation(flux, period) < ALTERNATION_RATIO
-    ):
-        period *= 2  # every other pulse is the weak off-beat of the real tempo
-        period = snap_tempo(flux, period, step)
-    phase = beat_phase(flux, period)
+    ranked = sorted(scores, reverse=True)
+    lead = ranked[0] - ranked[1] if len(ranked) > 1 else CLEAR_LEAD
+    if 60 / (period * step) > OCTAVE_LIMIT:
+        period *= 2  # every other pulse is the off-beat of the real tempo
+    # the attack is sharpest in the mid band
+    sharp = bands[1] if float(bands[1].max()) > 0 else flux
+    period, phase, _slack = fit_beats(sharp, period, step)
+    whole = snap_tempo(sharp, period, step)
+    phase = pivot(phase, period, whole, len(flux))
+    period = whole
+    phase = on_kick(bands[0], sharp, period, phase, step)
     first = first_audible_beat(flux, period, phase)
     seconds = len(y) / rate
     parts = 3 if seconds >= LONG_TRACK else 2 if seconds >= MEDIUM_TRACK else 1
@@ -402,7 +557,7 @@ def detect(y, rate: int) -> BeatResult:
     return BeatResult(
         bpm=round(60 / (period * step), 4),
         first_beat_ms=max(0.0, round((first * step + origin) * 1000, 3)),
-        confidence=round(confidence_of(spread, prominence), 3),
+        confidence=round(confidence_of(spread, prominence, lead), 3),
     )
 
 # a batch of this many tracks or more is shared between processes, up to BATCH_WORKERS of them. A smaller one runs here:

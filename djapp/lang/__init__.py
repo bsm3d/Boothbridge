@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.3.0
+# Version du fichier : 1.4.0
 # Fonction du fichier : Collects the translation parts of the interface into one tuple used by the catalog checks.
 
 # A part holds CATALOG = {"fr": {english text: translation}}.

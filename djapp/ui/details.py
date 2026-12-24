@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.3.0
+# Version du fichier : 1.4.0
 # Fonction du fichier : Qt playlist details window with the player, a sortable track list, drag reorder and track properties.
 
 from __future__ import annotations

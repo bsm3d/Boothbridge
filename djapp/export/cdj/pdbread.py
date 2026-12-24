@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.3.0
+# Version du fichier : 1.4.0
 # Fonction du fichier : Reader for an export.pdb file: tables, rows and playlist tree, with every offset checked against the buffer.
 
 # The input is a drive anybody may have written to: every offset and length is checked against its buffer, and only PdbError escapes.

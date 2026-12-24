@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.3.0
+# Version du fichier : 1.4.0
 # Fonction du fichier : Writes an MBR partition table and a FAT32 volume directly on a raw drive or image, avoiding the 32 GB Windows limit.
 
 # Writes a blank MBR disk with one FAT32 partition on a raw drive or an image file. Avoids the 32 GB limit of the Windows formatter.

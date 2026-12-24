@@ -8,13 +8,13 @@ Gear that works should keep working, and a playlist should not be locked in one 
 
 ![What comes across: hot cues and loops, beatgrid, keys, waveforms, artwork, playlists](images/features_across.svg)
 
-Reads: Traktor NML, rekordbox XML, VirtualDJ, iTunes or Music `Library.xml`, Denon Engine DJ, Mixxx, M3U and M3U8, a music folder, a CDJ USB key.
+Reads: Traktor NML, rekordbox XML, VirtualDJ, iTunes or Music `Library.xml`, Denon Engine DJ, Mixxx, M3U and M3U8, a music folder, a CDJ USB key. The readers were tested on real libraries of Traktor, rekordbox, VirtualDJ, Engine DJ and Mixxx.
 
 Writes: rekordbox XML, M3U8, Traktor NML, VirtualDJ lists, Mixxx, iTunes XML, CSV, JSON, PLS, XSPF, a ZIP backup, a CDJ USB key.
 
 It also has a playlist and cue editor, beat grid detection, an ID tag editor, an audio check and a music browser. The interface is in English and French. It runs on Windows (installer and portable build), and from source on macOS and Linux.
 
-Version 1.3.0. Boothbridge is free for personal and other noncommercial use. Companies and any commercial use: contact the author.
+Version 1.4.0. Boothbridge is free for personal and other noncommercial use. Companies and any commercial use: contact the author.
 
 ## System requirements
 
@@ -93,7 +93,7 @@ for personal and other noncommercial use, see the licence below.
 
 Boothbridge reads and writes files that other programs use, for interoperability, following the rules in the European Union. The source code is available and free to inspect.
 
-The CDJ USB key is written by Boothbridge itself. rekordbox is not needed and takes no part in it. The export uses the original Device Library format, which AlphaTheta lists for the CDJ-2000NXS2 and older models, XDJ-700, XDJ-1000MK2, CDJ-900NXS2, XDJ-XZ, XDJ-RX3, XDJ-RR and CDJ-3000. The author tested it on a CDJ-2000NXS2 only, so test your own player before a gig. Players that read only the newer OneLibrary format (CDJ-3000X, XDJ-AZ, OPUS-QUAD, OMNIS-DUO) are not supported.
+The CDJ USB key is written by Boothbridge itself. rekordbox is not needed and takes no part in it. The export uses the original Device Library format, which AlphaTheta lists for the CDJ-2000NXS2 and older models, XDJ-700, XDJ-1000MK2, CDJ-900NXS2, XDJ-XZ, XDJ-RX3, XDJ-RR and CDJ-3000. The author tested it on a CDJ-2000NXS2 and an XDJ-700; test your own player before a gig. Players that read only the newer OneLibrary format (CDJ-3000X, XDJ-AZ, OPUS-QUAD, OMNIS-DUO) are not supported.
 
 Traktor and Native Instruments are trademarks of Native Instruments GmbH. rekordbox, Pioneer DJ and CDJ are trademarks of AlphaTheta Corporation. VirtualDJ is a registered trademark of Atomix Productions Inc. Denon DJ and Engine DJ are trademarks of inMusic Brands, Inc. iTunes and Apple Music are trademarks of Apple Inc. Mixxx is the name of the Mixxx open source project. Boothbridge is independent and not affiliated with or endorsed by any of them.
 

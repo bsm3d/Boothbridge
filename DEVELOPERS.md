@@ -69,7 +69,7 @@ Only the rekordbox XML is an official interface meant for other programs, and no
 
 The writers that were built from documentation and never opened in the program they are meant for carry a "(beta)" mention in the format list: VirtualDJ, Mixxx, iTunes XML, PLS and XSPF (`settings.BETA_EXPORTS`).
 
-The Traktor NML, rekordbox XML and CDJ key writers are the ones checked against real files of the other program.
+The Traktor NML, rekordbox XML and CDJ key writers are the ones checked against real files of the other program. The readers were tested on real libraries of Traktor, rekordbox, VirtualDJ, Engine DJ and Mixxx.
 
 ## Architecture
 
@@ -181,7 +181,7 @@ A reader is the same idea in the other direction: a module in `sources/` with `l
 
 ## CDJ USB key export
 
-The CDJ USB key is written by Boothbridge itself. rekordbox is not needed and takes no part in it. The target player is the CDJ-2000NXS2, tested by the author. Boothbridge writes the original Device Library format (`export.pdb` and the analysis files) and never the newer OneLibrary database. AlphaTheta's notice for customers using USB devices lists that original format for the CDJ-2000NXS2 and older models, XDJ-700, XDJ-1000MK2, CDJ-900NXS2, XDJ-XZ, XDJ-RX3, XDJ-RR and CDJ-3000; none of them except the CDJ-2000NXS2 has been tried. The players that read only OneLibrary (CDJ-3000X, XDJ-AZ, OPUS-QUAD and OMNIS-DUO) are not supported.
+The CDJ USB key is written by Boothbridge itself. rekordbox is not needed and takes no part in it. The target player is the CDJ-2000NXS2. The author tested the key on it and on an XDJ-700. Boothbridge writes the original Device Library format (`export.pdb` and the analysis files) and never the newer OneLibrary database. AlphaTheta's notice for customers using USB devices lists that original format for the CDJ-2000NXS2 and older models, XDJ-700, XDJ-1000MK2, CDJ-900NXS2, XDJ-XZ, XDJ-RX3, XDJ-RR and CDJ-3000; only the CDJ-2000NXS2 and the XDJ-700 have been tried. The players that read only OneLibrary (CDJ-3000X, XDJ-AZ, OPUS-QUAD and OMNIS-DUO) are not supported.
 
 A Pioneer CDJ reads a key through a database and analysis files, not through the audio folder. Boothbridge writes that structure so a player can load playlists, cues, beat grids and waveforms. The layout was observed on keys exported by rekordbox. The code is the reference, `export/cdj/usb.py` is where to start.
 
@@ -278,7 +278,7 @@ The collections already carry tempo, grid, key and cues, so the audio is needed 
 
 **Waveform.** `analysis.py` decodes with soundfile at a reduced rate, splits the signal into a low, a mid and a high band with two simple filters, takes the peak of each band per column and normalises on the whole track. A fine resolution is computed once and the overviews are taken from it. The columns become the waveform sections of the analysis files and the waveforms of the editors, which cache them on disk. `native.py` runs the heaviest loops in C++ when the library is there.
 
-**Tempo and first beat.** `beatdetect.py` builds an onset curve from the decoded signal, looks for a period by autocorrelation between plausible tempos, refines the best candidates and decides with how well the pulse repeats. It then picks the first beat as the first position of the beat lattice with a real onset under it. It also measures how steady the tempo is across the track and returns a confidence value: a live recording that drifts has no constant grid and is reported as unreliable instead of being forced. It is a help, not an oracle. Fast tempos can come out at the double of the one you feel, and the interface offers the half. **Musical key.** It is not computed from the audio. It comes from the collection or from the tag of the file, and `keys.py` converts between notations.
+**Tempo and first beat.** `beatdetect.py` builds an onset curve in three bands (low, mid, high) from the decoded signal, looks for a period by autocorrelation between plausible tempos, refines the best candidates and decides with how well the pulse repeats in each band. A straight line through the beats of the whole track then gives the exact tempo and the phase, taken on the attack in the mid band, where a kick is clear even under a held bass. The first beat is the first position of the beat lattice with a real onset under it. It also measures how steady the tempo is across the track and returns a confidence value: a live recording that drifts has no constant grid and is reported as unreliable instead of being forced. It is a help, not an oracle. Fast tempos can come out at the double of the one you feel, and the interface offers the half. **Musical key.** It is not computed from the audio. It comes from the collection or from the tag of the file, and `keys.py` converts between notations.
 
 ## Editors
 

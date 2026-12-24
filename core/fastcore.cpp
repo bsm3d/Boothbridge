@@ -1,6 +1,6 @@
 // Boothbridge
 // © Benoit Saint-Moulin - 2026
-// Version du fichier : 1.3.0
+// Version du fichier : 1.4.0
 // Fonction du fichier : Native C++ core that lays out export.pdb pages and computes waveform bands, exposed as a C interface for ctypes.
 
 // The only version of what it does: djapp/native.py loads it and the program does not run without it. Compiled for AVX, the floor of the program.

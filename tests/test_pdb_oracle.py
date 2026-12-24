@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.3.0
+# Version du fichier : 1.4.0
 # Fonction du fichier : Compares Boothbridge's export.pdb with one rekordbox wrote for the same three tracks, layout and live rows.
 
 """The fixture is the export.pdb rekordbox 6 wrote for three tracks (no audio in the

@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.3.0
+# Version du fichier : 1.4.0
 # Fonction du fichier : Checks that the native core still gives the recorded bytes for fixed inputs: export.pdb, analysis files, waveforms and tempo.
 
 import json

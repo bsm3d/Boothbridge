@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.3.0
+# Version du fichier : 1.4.0
 # Fonction du fichier : Frozen regression cases for collection files holding non-numbers such as inf, nan or 1e999, and bad encoding labels.
 
 # Frozen regression cases: each is the smallest file that failed in a seeded run of the Test center (seed in the test name), so it does not depend on the generator.

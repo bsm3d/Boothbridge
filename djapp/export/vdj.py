@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.3.0
+# Version du fichier : 1.4.0
 # Fonction du fichier : Writes VirtualDJ playlists as .vdjfolder XML files in a folder tree, without touching its database.
 
 # <VirtualFolder> holds one <song> per track, only path is required, size helps VirtualDJ find the track in its own database.

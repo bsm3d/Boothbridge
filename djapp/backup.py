@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.3.0
+# Version du fichier : 1.4.0
 # Fonction du fichier : Builds and verifies portable ZIP backups of a project, checking entries and sizes before replacing the destination.
 
 from __future__ import annotations

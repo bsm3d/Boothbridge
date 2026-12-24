@@ -1,6 +1,6 @@
 // Boothbridge
 // © Benoit Saint-Moulin - 2026
-// Version du fichier : 1.3.0
+// Version du fichier : 1.4.0
 // Fonction du fichier : Header that obfuscates exported names and format constants in the native core binary (this is not encryption).
 
 // Not encryption: it only makes a static read of the binary slower. Results are the same, the tests compare every byte with recorded outputs.

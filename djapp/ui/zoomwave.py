@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.3.0
+# Version du fichier : 1.4.0
 # Fonction du fichier : Zoomable waveform widget shared by the player and the cue editor, with cues, minute marks and a scrub bar.
 
 # shared by the player and the Cue Editor, detail loaded on demand. A click on the wave only
@@ -78,8 +78,9 @@ def duration_text(seconds: float) -> str:
 def clock(ms: float) -> str:
     if ms < 0:
         return "--:--.-"
-    s = ms / 1000
-    return f"{int(s // 60):02d}:{s % 60:04.1f}"
+    # attention -> bug = 5:59.96 was shown 05:60.0: rounded before the minutes are counted
+    tenths = round(ms / 100)
+    return f"{tenths // 600:02d}:{tenths % 600 / 10:04.1f}"
 
 # ----------------------------------------------------
 def quantize_to_beat(t: Track | None, ms: float) -> float:

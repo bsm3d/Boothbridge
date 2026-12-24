@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.3.0
+# Version du fichier : 1.4.0
 # Fonction du fichier : Repeats one application scenario for many cycles and fits a line through memory and object counts to spot leaks.
 
 # Repeats one scenario for N cycles and watches what grows. The first cycles are warm-up and do not count.

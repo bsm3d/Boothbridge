@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.3.0
+# Version du fichier : 1.4.0
 # Fonction du fichier : Application start: command line modes (export, verify), logging, crash hooks and the main window launch.
 
 from __future__ import annotations

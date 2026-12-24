@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.3.0
+# Version du fichier : 1.4.0
 # Fonction du fichier : Metronome click track in PCM, buffered on its own audio output and following the preview clock, with its controls.
 
 from __future__ import annotations
