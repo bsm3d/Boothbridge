@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.4.0
+# Version du fichier : 1.5.0
 # Fonction du fichier : Qt dialogs for options, collection check, log, usage and about, plus the key and player settings choices.
 
 from __future__ import annotations
@@ -341,7 +341,7 @@ class Options(QDialog):
             QLabel(
                 tr(
                     "Target: CDJ-2000NXS2 and compatible players,\n"
-                    "FAT32 or exFAT key (NTFS is not read by the players)."
+                    "FAT32 key (NTFS is not read by the players, exFAT only by some recent ones)."
                 )
             )
         )
@@ -1114,7 +1114,7 @@ USAGE = (
 <li><b>VirtualDJ</b>: one .vdjfolder per playlist, playlists only, no cues. <b>iTunes XML</b>: a Library.xml with tags and playlists. <b>Mixxx</b>: a new mixxxdb.sqlite with playlists and cues, export to an empty folder, never into the Mixxx profile, and keep a backup of your profile when you use it.</li>
 <li><b>CSV, JSON, PLS, XSPF</b>: plain lists to read in a spreadsheet, a script or an audio player. Boothbridge does not read them back.</li>
 </ul>
-<p>Export CDJ/USB to the root of a FAT32 or exFAT key (not NTFS), or to a folder and copy its content to the key. Tracks already on the key are not copied again. A track that is part of the export has its cues and analysis written again, a track only on the key keeps its analysis while its audio is unchanged. Hot cue colours and hot loops need a CDJ-2000NXS2, a CDJ-3000 or a recent XDJ.</p>
+<p>Export CDJ/USB to the root of a FAT32 key (not NTFS, and exFAT only for the recent players that read it), or to a folder and copy its content to the key. Tracks already on the key are not copied again. A track that is part of the export has its cues and analysis written again, a track only on the key keeps its analysis while its audio is unchanged. Hot cue colours and hot loops need a CDJ-2000NXS2, a CDJ-3000 or a recent XDJ.</p>
 <h3>Keys that already have playlists</h3>
 <p>When the key already holds playlists, Boothbridge shows their names and asks.</p>
 <ul>
@@ -1197,7 +1197,7 @@ Boothbridge.exe --verify OUTPUT
 <p>FORMAT: Rekordbox XML (default), M3U, Traktor NML, VirtualDJ, Mixxx, iTunes XML, CSV, JSON, PLS, XSPF, CDJ/USB. Report in boothbridge.log. Exit codes: export 0 when nothing failed, 1 failure, 2 wrong command line. Verify 0 for an exact match, 1 otherwise. The exe has no console: use <code>start /wait</code>.</p>
 <h3>When a CDJ refuses the key</h3>
 <ul>
-<li>"NO DISK" or nothing: the key is NTFS, format it FAT32 or exFAT.</li>
+<li>"NO DISK" or nothing: the key is NTFS, or exFAT on a player that does not read it. Format it FAT32.</li>
 <li>Check the log (Ctrl+L): every skipped track is listed.</li>
 <li>Playlists of an earlier export are missing: that export replaced the database. Export them again with Keep them and add this export. The old database is next to the new one as export.pdb.bak.</li>
 <li>A new playlist does not show on a recent player and the key was made by rekordbox: exportExt.pdb and exportLibrary.db are not updated.</li>

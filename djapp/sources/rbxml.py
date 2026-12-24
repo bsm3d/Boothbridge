@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.4.0
+# Version du fichier : 1.5.0
 # Fonction du fichier : Reader for rekordbox XML (DJ_PLAYLISTS) collections: tracks, cues, colours and the playlist tree.
 
 from __future__ import annotations
@@ -142,10 +142,9 @@ def read_nodes(
     out = []
     for n in parent.findall("NODE"):
         name = n.get("Name", "")
+        # attention -> bug = a folder with nothing in it was dropped, and missing from the export
         if n.get("Type") == "0":
-            kids = read_nodes(n, by_id, by_loc, keyed)
-            if kids:
-                out.append(Node("folder", name, children=kids))
+            out.append(Node("folder", name, children=read_nodes(n, by_id, by_loc, keyed)))
             continue
         # KeyType 1 means the playlist references tracks by Location instead of TrackID
         ref = by_loc if n.get("KeyType") == "1" else by_id

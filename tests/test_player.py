@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.4.0
+# Version du fichier : 1.5.0
 # Fonction du fichier : Checks the playlist player's cue handling, run offscreen with mocked audio output.
 
 import os

@@ -1,10 +1,12 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.4.0
+# Version du fichier : 1.5.0
 # Fonction du fichier : Build script that compiles the Python core to native modules with Cython and builds the C++ library.
 
 # Copies the package to build/stage and turns each module into a .pyd (Cython, then gcc). The two __init__ files with logic go through PyArmor instead.
 # Needs cython, pyarmor and MinGW gcc (CC or BB_CXX when it is not on the PATH). --native only builds core/fastcore.cpp beside the sources.
+# --check builds a second library in build/check for the tests, slower: its asserts, those of the C++ library and the undefined behaviour checks stop
+# the program where the fault is. Never shipped.
 # python compile_core.py
 
 from __future__ import annotations
@@ -167,7 +169,13 @@ def find_cc() -> str:
         sys.exit("no C compiler: install MSYS2 ucrt64 (gcc), or set CC")
     return found
 
-def build_native(dest: Path):
+# gcc for Windows has no library for the address or undefined behaviour sanitizers: the second one works without it, as a trap
+RELEASE = ["-O2", "-DNDEBUG"]
+CHECKED = [
+    "-O1", "-g", "-D_GLIBCXX_ASSERTIONS", "-fsanitize=undefined", "-fno-sanitize=vptr,alignment", "-fsanitize-undefined-trap-on-error",
+]
+
+def build_native(dest: Path, checked: bool = False):
     name = (
         "fastcore.dll"
         if sys.platform == "win32"
@@ -195,12 +203,13 @@ def build_native(dest: Path):
     elif sys.platform != "darwin":
         hardening += ["-Wl,-z,relro", "-Wl,-z,now", "-Wl,-z,noexecstack"]
     strip = ["-Wl,-dead_strip"] if sys.platform == "darwin" else ["-s", "-Wl,--gc-sections"]
+    if checked:
+        strip = []
     cxx = find_cxx()
     cmd = [
         *cxx,
         "-std=c++23",
-        "-O2",
-        "-DNDEBUG",
+        *(CHECKED if checked else RELEASE),
         *arch_flags(cxx[0]),
         *hardening,
         "-shared",
@@ -262,6 +271,11 @@ def compile_one(src: Path, cc: str):
     src.unlink()
 
 def main() -> int:
+    if "--check" in sys.argv:
+        folder = ROOT / "build" / "check"
+        folder.mkdir(parents=True, exist_ok=True)
+        build_native(folder, checked=True)
+        return 0
     if "--native" in sys.argv:
         if not CPP.is_file():
             sys.exit("this tree has no C++ core")

@@ -111,12 +111,13 @@ main.py ---> djapp/app.py ---+--- command line (--export, --verify)
 | `library.py` | Read-only scans of a music folder and exact duplicate detection |
 | `backup.py`, `cachebackup.py` | ZIP project backup with a checksum file, backup of the analysis cache |
 | `drives.py`, `fat32.py` | List removable drives and format one as FAT32 for the players |
+| `keycopy.py` | K-Copy: plans and runs the copy of a key onto another one, and reads it back |
 | `sources/` | Readers: `__init__.py` (detect, load, shared limits), `nml`, `rbxml`, `vdj`, `itunes`, `engine`, `mixxx`, `m3u`, `folder`, `project`, `key` |
 | `export/` | Writers: `__init__.py` (`WRITERS`, `run`), `nml`, `rbxml`, `vdj`, `itunes`, `mixxx`, `m3u`, `lists` (CSV, JSON, PLS, XSPF) |
 | `export/common.py`, `files.py`, `fit.py` | What the writers share: audio copy, names, report, and `fit()` that brings a track into the ranges the formats can store |
 | `export/manifest.py` | SHA-256 of every file an export writes, and its verification |
 | `export/cdj/` | The CDJ key writer, see the next sections: `usb.py` (conductor), `pdbwrite.py`, `devicesql.py`, `anlz.py`, `reference.py`, `keymerge.py`, `validate.py`, and the readers `pdbread.py`, `anlzread.py` |
-| `ui/` | Windows: `main_window.py`, `details.py` (playlist), `player.py`, `timeline.py`, `zoomwave.py`, `waveform.py`, `tageditor.py`, `musicbrowser.py`, `metronome.py`, `audiocheck.py`, `backup.py`, `formatter.py`, `dialogs.py`, `theme.py`, `worker.py` (background jobs) |
+| `ui/` | Windows: `main_window.py`, `details.py` (playlist), `player.py`, `timeline.py`, `zoomwave.py`, `waveform.py`, `tageditor.py`, `musicbrowser.py`, `metronome.py`, `audiocheck.py`, `backup.py`, `formatter.py`, `duplicator.py` (K-Copy), `dialogs.py`, `theme.py`, `worker.py` (background jobs) |
 
 Other folders: `tests/` (the test suite), `core/` (C++ source), `tools/` (`i18n_check.py`, `make_logo.py`, `rename.py`, `checksums.py` for the sums of a release), `installer/` (Inno Setup script), `branding/` and `images/` (logos and diagrams).
 

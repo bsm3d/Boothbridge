@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.4.0
+# Version du fichier : 1.5.0
 # Fonction du fichier : Checks the never-decrypt rule for files the program reads, using sqlite and regex checks on test inputs.
 
 import re

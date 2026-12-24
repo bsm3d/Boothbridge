@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.4.0
+# Version du fichier : 1.5.0
 # Fonction du fichier : Checks that exports keep analysis files a player rewrote and skip playlists whose files cannot be found.
 
 import os

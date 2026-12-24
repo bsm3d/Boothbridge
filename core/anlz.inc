@@ -1,6 +1,6 @@
 // Boothbridge
 // © Benoit Saint-Moulin - 2026
-// Version du fichier : 1.4.0
+// Version du fichier : 1.5.0
 // Fonction du fichier : Native C++ writer for the ANLZ analysis files (path, beat grid, waveforms), included by fastcore.cpp.
 
 // Boothbridge : native core, ANLZ0000.DAT and .EXT writer (what anlz.py builds)

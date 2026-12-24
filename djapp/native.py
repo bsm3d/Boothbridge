@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.4.0
+# Version du fichier : 1.5.0
 # Fonction du fichier : Loader for the native fastcore library, which writes export.pdb and the ANLZ files and computes the waveform bands and tempo histograms.
 
 # The program does not run without the library: there is no second version of what it does. From the sources it is built with
@@ -13,6 +13,7 @@ import logging
 import math
 import sys
 from pathlib import Path
+from time import monotonic
 
 log = logging.getLogger(__name__)
 
@@ -23,9 +24,9 @@ NAME = (
     if sys.platform == "darwin"
     else "libfastcore.so"
 )
-# 3: date added in track string 15, preview floors, pages of more than 255 rows, play history. 6: the pages and string rows of reference.py.
+# 3: date added in track string 15, preview floors, pages of more than 255 rows, play history. 6: the pages and string rows of reference.py. 7: the sizes of the texts, the guards.
 # A library of an older version writes the old bytes, it is refused
-VERSION = 6
+VERSION = 7
 MAX_OUTPUT = 1 << 30
 N_TABLES = 20
 PAGE = 4096
@@ -43,6 +44,7 @@ NAMES = {
     "bb_phase_hist": "q6",
     "bb_page": "q7",
     "bb_string_row": "q8",
+    "bb_faults": "q47",
 }
 
 # ------------------------------------------------------------
@@ -143,6 +145,7 @@ def load():
             ctypes.POINTER(TbTrack),
             u32,
             ctypes.c_void_p,
+            u32,
             ctypes.c_char_p,
             u32,
             ctypes.POINTER(TbNode),
@@ -171,6 +174,7 @@ def load():
                 ctypes.POINTER(TbCue),
                 u32,
                 ctypes.c_void_p,
+                u32,
             ]
             + [ctypes.POINTER(TbWave)] * 4
             + [
@@ -181,6 +185,8 @@ def load():
                 ctypes.POINTER(ctypes.c_int64),
             ]
         )
+        lib.bb_faults.restype = ctypes.c_int32
+        lib.bb_faults.argtypes = [u32p, ctypes.c_int32]
         lib.bb_fold.restype = ctypes.c_int64
         lib.bb_fold.argtypes = [
             ctypes.c_void_p,
@@ -215,6 +221,32 @@ def load():
         raise CoreError(f"{path} cannot be used: {e}. {BUILD_IT}") from e
 
 LIB = load()
+
+# what the guards of the core count, in the order of guard::Fault (core/fastcore.cpp)
+FAULTS = [
+    "a pointer, a size or a value was refused",
+    "not enough memory",
+    "a thread could not be started",
+    "unexpected error",
+]
+KINDS = 8  # guard::FAULTS
+_told = [0] * KINDS
+_when = [0.0] * KINDS
+QUIET = 60.0  # seconds between two lines about the same thing
+
+# The core never writes the log itself, its threads must not wait: what it counted since the last look is said here
+def report():
+    now = (u32 * KINDS)()
+    LIB.bb_faults(now, KINDS)
+    for i, (what, n) in enumerate(zip(FAULTS, now)):
+        if n != _told[i] and (not _told[i] or monotonic() - _when[i] > QUIET):
+            log.error("native core: %s (%d since the start)", what, n)
+            _told[i], _when[i] = n, monotonic()
+
+# the error of a call the core refused, with its line in the log when a guard did it
+def refused(error: Exception) -> Exception:
+    report()
+    return error
 
 def _output_size(size: int) -> int:
     if not 0 < size <= MAX_OUTPUT:
@@ -261,7 +293,7 @@ def pdb_build(
         flags[t] = 1 if t in shifted else 0
     size = LIB.bb_pdb_build(rows, lens, counts, stat, flags, None, 0)
     if size == 0:
-        raise ValueError("a row does not fit in a page")
+        raise refused(ValueError("a row does not fit in a page"))
     out = ctypes.create_string_buffer(_output_size(size))
     if LIB.bb_pdb_build(rows, lens, counts, stat, flags, out, size) != size:
         raise RuntimeError("native pdb build changed its size")
@@ -273,7 +305,7 @@ def page(number: int, kind: int, following: int, sequence: int, rows: list[bytes
     lens = (u32 * max(1, len(rows)))(*[len(r) for r in rows])
     out = ctypes.create_string_buffer(PAGE)
     if LIB.bb_page(number, kind, following, sequence, b"".join(rows), lens, len(rows), 1 if shifted else 0, out) != PAGE:
-        raise ValueError("the rows do not fit in one page")
+        raise refused(ValueError("the rows do not fit in one page"))
     return out.raw
 
 # a row made of a fixed part and one string, as the rows of export.pdb are
@@ -281,7 +313,7 @@ def string_row(fixed: bytes, text: str) -> bytes:
     raw = text.encode("utf-8")
     size = LIB.bb_string_row(fixed, len(fixed), raw, len(raw), None, 0)
     if size < 0:
-        raise ValueError("the string cannot be written in a row")
+        raise refused(ValueError("the string cannot be written in a row"))
     out = ctypes.create_string_buffer(_output_size(size))
     if LIB.bb_string_row(fixed, len(fixed), raw, len(raw), out, size) != size:
         raise RuntimeError("native string row changed its size")
@@ -298,7 +330,7 @@ def fold(y, w: int):
     out = np.empty(len(y) // w, dtype=np.float32)
     n = LIB.bb_fold(y.ctypes.data, len(y), w, out.ctypes.data)
     if n != len(out):
-        raise RuntimeError("Native fold returned an unexpected sample count")
+        raise refused(RuntimeError("Native fold returned an unexpected sample count"))
     return out[:n]
 
 # ------------------------------------------------------------
@@ -338,7 +370,7 @@ def bands(y, lo_sos, hi_sos, cols: int):
             out[2].ctypes.data,
         )
         if status != 1:
-            raise RuntimeError(f"Native waveform calculation failed: {status}")
+            raise refused(RuntimeError(f"Native waveform calculation failed: {status}"))
     return out
 
 # ------------------------------------------------------------
@@ -358,7 +390,7 @@ def phase_hist(flux, bits: int, bins: int, steps):
         flux.ctypes.data, len(flux), bits, bins, steps.ctypes.data, len(steps), out.ctypes.data
     )
     if ok != 1:
-        raise ValueError("Native phase steps are out of range")
+        raise refused(ValueError("Native phase steps are out of range"))
     return out
 
 # ------------------------------------------------------------
@@ -454,6 +486,7 @@ def pdb_write(
         arr,
         len(tracks),
         blob,
+        len(blob),
         day,
         len(day),
         narr,
@@ -468,9 +501,9 @@ def pdb_write(
     )
     size = LIB.bb_pdb_write(*args, None, 0)
     if size == 0:
-        raise ValueError("a row does not fit in a page")
+        raise refused(ValueError("a row does not fit in a page"))
     if size < 0:
-        raise ValueError("a value is out of range or a text cannot be written in export.pdb")
+        raise refused(ValueError("a value is out of range or a text cannot be written in export.pdb"))
     out = ctypes.create_string_buffer(_output_size(size))
     if LIB.bb_pdb_write(*args, out, size) != size:
         raise RuntimeError("native pdb write changed its size")
@@ -537,10 +570,11 @@ def anlz_build(
         marr,
         len(mem),
         blob,
+        len(blob),
         *[ctypes.byref(w) for w in tw],
     )
     if LIB.bb_anlz_build(*args, None, 0, None, 0, sizes) != 0:
-        raise ValueError("a time or a text of the track does not fit in the analysis files")
+        raise refused(ValueError("a time or a text of the track does not fit in the analysis files"))
     dat, ext = (ctypes.create_string_buffer(_output_size(size)) for size in sizes)
     if LIB.bb_anlz_build(*args, dat, sizes[0], ext, sizes[1], sizes) != 0:
         raise RuntimeError("native analysis build failed on its second pass")

@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.4.0
+# Version du fichier : 1.5.0
 # Fonction du fichier : Drives a full export to a USB key for CDJ players: audio copy, analysis files, artwork, export.pdb and checksums, in order.
 
 # Order matters: audio first, analysis and pictures next, export.pdb last.
@@ -19,7 +19,7 @@ from concurrent.futures import ProcessPoolExecutor, as_completed
 from dataclasses import dataclass, field
 
 from ... import tags
-from ...model import Node, Track, playlists, prune, unique_tracks
+from ...model import Node, Track, empty_folders, playlists, prune, unique_tracks
 from ...mp3time import lead_seconds, to_decks
 from ...settings import cache_dir
 from ...sources import key
@@ -366,7 +366,7 @@ def write_artwork(
 # a playlist with no findable file would show up empty on the player, so it is left out.
 # Returns (nodes kept, names left out, files not found).
 def playable(nodes: list[Node]) -> tuple[list[Node], list[str], list[str]]:
-    staying: set[int] = set()
+    staying = {id(n) for n in empty_folders(nodes)}
     left_out: list[str] = []
     not_found: list[str] = []
     for playlist in playlists(nodes):

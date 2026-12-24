@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.4.0
+# Version du fichier : 1.5.0
 # Fonction du fichier : Lists removable USB and SD drives and formats them as FAT32 on Windows, Linux and macOS, with eject support.
 
 # Windows: diskpart cleans the drive, fat32.py writes MBR and FAT32 on the raw drive (no 32 GB limit), then Windows mounts the new volume.
@@ -47,6 +47,17 @@ def partition_style(name: str) -> str:
     }
     return known.get((name or "").strip().lower(), name or "")
 
+# The file system under one name. diskutil gives the type of the partition and calls NTFS and exFAT alike: those are "", not known
+def file_system(name: str) -> str:
+    known = {
+        "fat32": "FAT32", "dos_fat_32": "FAT32", "windows_fat_32": "FAT32",
+        "fat": "FAT", "fat16": "FAT", "vfat": "FAT", "dos_fat_16": "FAT", "windows_fat_16": "FAT",
+        "exfat": "exFAT", "ntfs": "NTFS",
+        "hfs": "HFS+", "hfs+": "HFS+", "hfsplus": "HFS+", "apple_hfs": "HFS+",
+        "windows_ntfs": "", "microsoft basic data": "",
+    }
+    return known.get((name or "").strip().lower(), name or "")
+
 @dataclass
 class Drive:
     id: str  # disk number on Windows, device path elsewhere
@@ -57,6 +68,7 @@ class Drive:
     style: str = ""  # MBR, GPT, APM or RAW (partition_style)
     mounts: list[str] = field(default_factory=list)  # E:\ or /media/x
     volumes: list[str] = field(default_factory=list)
+    systems: dict[str, str] = field(default_factory=dict)  # mount -> file system (file_system)
 
     @property
     def title(self) -> str:
@@ -165,6 +177,7 @@ def list_windows() -> list[Drive]:
                 d["Style"],
                 [v["Letter"] + ":\\" for v in vols if v["Letter"]],
                 [describe(v["FS"], v["Label"], v["Size"]) for v in vols],
+                {v["Letter"] + ":\\": file_system(v["FS"]) for v in vols if v["Letter"]},
             )
         )
     return found
@@ -208,6 +221,7 @@ def list_linux() -> list[Drive]:
                     )
                     for k in kids
                 ],
+                {k["mountpoint"]: file_system(k.get("fstype")) for k in [d, *kids] if k.get("mountpoint")},
             )
         )
     return found
@@ -261,6 +275,7 @@ def list_mac() -> list[Drive]:
                     )
                     for p in parts
                 ],
+                {p["MountPoint"]: file_system(p.get("Content")) for p in parts if p.get("MountPoint")},
             )
         )
     return found
@@ -294,6 +309,30 @@ def drive_for(path: str, progress=None, cancel=None) -> Drive | None:
 # the volume is held open by another program: expected, not a fault of ours
 class VolumeBusy(OSError):
     expected = True
+
+# everything Windows still holds for a volume goes to the key, the names of the files too. It can be refused to a user who is
+# not an administrator: False then, and only the ejection makes sure of it
+def flush(path: str) -> bool:
+    if sys.platform != "win32":
+        os.sync()
+        return True
+    import ctypes
+
+    k = ctypes.WinDLL("kernel32", use_last_error=True)
+    k.CreateFileW.restype = ctypes.c_void_p
+    k.CreateFileW.argtypes = [
+        ctypes.c_wchar_p, ctypes.c_ulong, ctypes.c_ulong, ctypes.c_void_p, ctypes.c_ulong, ctypes.c_ulong, ctypes.c_void_p,
+    ]
+    k.FlushFileBuffers.argtypes = [ctypes.c_void_p]
+    k.CloseHandle.argtypes = [ctypes.c_void_p]
+    drive = os.path.splitdrive(os.path.abspath(path))[0]
+    h = k.CreateFileW("\\\\.\\" + drive, 0xC0000000, 3, None, 3, 0, None)
+    if h in (None, ctypes.c_void_p(-1).value):
+        return False
+    try:
+        return bool(k.FlushFileBuffers(h))
+    finally:
+        k.CloseHandle(h)
 
 # flush, lock and dismount the volume, then ask the drive to eject: what Safely Remove does
 def eject_windows(mount: str) -> None:

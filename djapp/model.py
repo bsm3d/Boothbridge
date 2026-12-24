@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.4.0
+# Version du fichier : 1.5.0
 # Fonction du fichier : Collection model shared by every source and export: tracks, cues, playlist nodes, and the units of each field.
 
 # units are fixed here once, so parsers convert on the way in and exporters on the way
@@ -147,14 +147,24 @@ def detach(nodes: list[Node], node: Node) -> bool:
     return False
 
 # ----------------------------------------------------------------
-# copy of the tree reduced to the playlists whose id() is in keep, folders kept
+# the folders with nothing in them
+def empty_folders(nodes: list[Node]) -> Iterator[Node]:
+    for n in nodes:
+        if n.is_folder:
+            if n.children:
+                yield from empty_folders(n.children)
+            else:
+                yield n
+
+# ----------------------------------------------------------------
+# copy of the tree reduced to the playlists and empty folders whose id() is in keep, the other folders kept
 # only when something survives below them
 def prune(nodes: list[Node], keep: set[int]) -> list[Node]:
     out = []
     for n in nodes:
         if n.is_folder:
             sub = prune(n.children, keep)
-            if sub:
+            if sub or (not n.children and id(n) in keep):
                 out.append(Node("folder", n.name, children=sub, uuid=n.uuid))
         elif id(n) in keep:
             out.append(n)

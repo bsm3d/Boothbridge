@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.4.0
+# Version du fichier : 1.5.0
 # Fonction du fichier : Checks at the start that the processor has AVX, and shows what the program needs when it does not.
 
 # Every compiled file of a build uses AVX (compile_core.py): this module stays plain Python and imports none of them,

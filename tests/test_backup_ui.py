@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.4.0
+# Version du fichier : 1.5.0
 # Fonction du fichier : Checks the backup window UI: playlist duration counts and the backup and restore dialogs.
 
 import os
@@ -239,7 +239,7 @@ class BackupUITests(unittest.TestCase):
         expected = {"Reload collection": "Ctrl+R", "Check collection...": "Ctrl+K",
                     "Verify audio files...": "",
                     "Verify an export...": "Ctrl+Shift+V", "Backup": "",
-                    "Format a USB drive (FAT32)...": "", "Eject the output drive": "Ctrl+E"}
+                    "Duplicate a USB key...": "", "Format a USB drive (FAT32)...": "", "Eject the output drive": "Ctrl+E"}
         self.assertEqual(set(tools), set(expected))
         for text, shortcut in expected.items():
             self.assertEqual(tools[text].shortcut().toString(), shortcut)

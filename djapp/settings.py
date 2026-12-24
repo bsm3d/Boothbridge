@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.4.0
+# Version du fichier : 1.5.0
 # Fonction du fichier : User settings stored as JSON in the data folder, with the data folder lookup, cache location and migration.
 
 from __future__ import annotations
@@ -85,6 +85,7 @@ DEFAULTS = {
     "cdj_sorts": "",
     "auto_load": True,
     "confirm_exit": False,
+    "kcopy_mute": False,  # the clicks of K-Copy
     "waveform_color": "RGB",
     "crossfade": 3,
     "volume": 70,

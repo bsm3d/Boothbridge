@@ -1,6 +1,6 @@
 // Boothbridge
 // © Benoit Saint-Moulin - 2026
-// Version du fichier : 1.4.0
+// Version du fichier : 1.5.0
 // Fonction du fichier : Header that obfuscates exported names and format constants in the native core binary (this is not encryption).
 
 // Not encryption: it only makes a static read of the binary slower. Results are the same, the tests compare every byte with recorded outputs.
@@ -21,6 +21,7 @@
 #define bb_phase_hist q6
 #define bb_page q7
 #define bb_string_row q8
+#define bb_faults q47
 
 // ---- numbers: v is stored xored with MASK and put back through a volatile read, so that
 // the compiler cannot fold it into the instruction

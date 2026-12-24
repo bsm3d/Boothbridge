@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.4.0
+# Version du fichier : 1.5.0
 # Fonction du fichier : Strict sanity checks on the export.pdb and ANLZ bytes before they are published to the key.
 
 # Strict on purpose: made for the files this exporter generates, not for everything rekordbox could write.

@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.4.0
+# Version du fichier : 1.5.0
 # Fonction du fichier : Audio copy pipeline shared by every export: parallel copies, verification, Windows-safe file names and progress.
 
 from __future__ import annotations
@@ -20,7 +20,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 
 from ..model import Track
-from .manifest import Cancelled, Manifest, replace, sha256_file
+from .manifest import Cancelled, Manifest, replace, sha256_drive, sha256_file
 
 # big writes are more sequential for a flash controller and cost fewer syscalls
 COPY_BLOCK = 4 << 20
@@ -229,14 +229,17 @@ def flushed(f):
 def _already(src: str, dst: str, size: int, verify: bool) -> tuple[bool, str | None]:
     # attention -> bug = a track already on the key is its own source, opening it for writing empties
     # it. Nothing to copy
+    # attention -> bug = it was hashed again when verifying, and a file damaged on the key since gave its own hash to the
+    # checksum list: the check then found it intact. The hash of the last export stays, as long as size and date do
     if same_file(src, dst):
-        return True, sha256_file(dst) if verify else None
+        return True, None
     # same size already there: a previous export, trusted unless verifying. Its two ends are looked at: a copy that was
     # cut keeps its size and is written again
     if os.path.exists(dst) and os.path.getsize(dst) == size:
         if not verify:
             return ends_match(src, dst, size), None
-        sha = sha256_file(dst)
+        # from the drive: a bad copy can still be good in the memory of the system
+        sha = sha256_drive(dst)
         if sha256_file(src) == sha:
             return True, sha
     return False, None
@@ -274,8 +277,9 @@ def copy_one(src: str, dst: str, verify: bool, man: Manifest | None = None) -> i
 
 # ------------------------------------------------------------------
 # reads the sources in order, ahead of the writer, into a bounded queue. The
-# source drive and the key are busy at the same time instead of taking turns
-def _read_ahead(jobs, verify: bool, q: queue.Queue, stop: threading.Event):
+# source drive and the key are busy at the same time instead of taking turns.
+# seen(i) is told each source read to its end, ahead of the writer
+def _read_ahead(jobs, verify: bool, q: queue.Queue, stop: threading.Event, seen=None):
     def put(item) -> bool:
         while not stop.is_set():
             try:
@@ -292,6 +296,8 @@ def _read_ahead(jobs, verify: bool, q: queue.Queue, stop: threading.Event):
             if hit:
                 if not put((i, "skip", sha)):
                     return
+                if seen:
+                    seen(i)
                 continue
             with open(src, "rb") as fi:
                 if not put((i, "start", size)):
@@ -304,6 +310,8 @@ def _read_ahead(jobs, verify: bool, q: queue.Queue, stop: threading.Event):
                         return
             if not put((i, "end", None)):
                 return
+            if seen:
+                seen(i)
         except OSError as e:
             if not put((i, "err", e)):
                 return
@@ -362,13 +370,14 @@ def copy_pipelined(
     cancel: threading.Event | None = None,
     progress=None,
     man: Manifest | None = None,
+    seen=None,
 ) -> list[str]:
     errors, written = [], 0
     todo = _todo(jobs)
     q: queue.Queue = queue.Queue(maxsize=QUEUE)
     stop = threading.Event()
     reader = threading.Thread(
-        target=_read_ahead, args=(jobs, verify, q, stop), daemon=True
+        target=_read_ahead, args=(jobs, verify, q, stop, seen), daemon=True
     )
     t0 = time.monotonic()
     reader.start()
@@ -378,7 +387,10 @@ def copy_pipelined(
     def drop():
         nonlocal fo
         if fo is not None:
-            fo.close()
+            # attention -> bug = closing writes what is left in memory and fails again: one small file refused by the key
+            # ended the whole copy
+            with contextlib.suppress(OSError):
+                fo.close()
             fo = None
         if tmp:
             try:
@@ -440,6 +452,9 @@ def copy_pipelined(
                 drop()
                 tmp = ""
             if finished:
+                # a full drive refuses all the files that follow
+                if failed is not None and failed.errno == errno.ENOSPC:
+                    raise failed
                 if failed is not None:
                     errors.append(f"{os.path.basename(src)}: {failed}")
                     failed = None
@@ -472,11 +487,12 @@ def copy_all(
     cancel: threading.Event | None = None,
     progress=None,
     man: Manifest | None = None,
+    seen=None,
 ) -> list[str]:
     heads = bool(jobs) and has_heads(jobs[0][1])
     # a key, or a disk with moving heads that is not the one the audio is read from: one writer, one reader ahead
     if jobs and (removable(jobs[0][1]) or (heads and not same_drive(jobs[0][0], jobs[0][1]))):
-        return copy_pipelined(jobs, verify, cancel, progress, man)
+        return copy_pipelined(jobs, verify, cancel, progress, man, seen)
     errors, done, written = [], 0, 0
     todo = _todo(jobs)
     # on one disk with moving heads, reading and writing at once makes the heads travel: one file at a time
@@ -490,6 +506,8 @@ def copy_all(
                 raise Cancelled()
             try:
                 written += f.result()
+                if seen:
+                    seen(done)
             except OSError as e:
                 errors.append(f"{os.path.basename(s)}: {e}")
             done += 1

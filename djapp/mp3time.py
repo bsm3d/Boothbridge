@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.4.0
+# Version du fichier : 1.5.0
 # Fonction du fichier : Moves MP3 and AAC cue and grid positions between the timelines of Traktor, rekordbox, Mixxx and VirtualDJ and the decoded audio.
 
 # Traktor and rekordbox count an MP3 from its tag frame and keep the encoder and decoder delay. The

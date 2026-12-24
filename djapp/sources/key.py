@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.4.0
+# Version du fichier : 1.5.0
 # Fonction du fichier : Reads a CDJ USB key back into playlists, tracks, beat grids and cues from its export.pdb and ANLZ files.
 
 # the inverse of the CDJ export: the playlist tree of PIONEER/rekordbox/export.pdb, every track

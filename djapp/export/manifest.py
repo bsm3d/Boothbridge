@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.4.0
+# Version du fichier : 1.5.0
 # Fonction du fichier : Records paths, sizes and SHA-256 sums of every file an export writes, and verifies them by reading the drive back.
 
 # paths, sizes, modification times and SHA-256 of every file an export writes.
@@ -143,7 +143,21 @@ def sha256_drive(path: str, cancel: threading.Event | None = None) -> str:
         except OSError as e:
             if "uncached" not in str(e):
                 raise
-    return sha256_file(path, cancel)
+        return sha256_file(path, cancel)
+    h = hashlib.sha256()
+    with open(path, "rb", buffering=0) as f:
+        if sys.platform == "darwin":
+            import fcntl
+
+            fcntl.fcntl(f.fileno(), 48, 1)  # F_NOCACHE
+        elif hasattr(os, "posix_fadvise"):
+            # what was just written is still in memory: let go of it, so that the drive answers
+            os.posix_fadvise(f.fileno(), 0, 0, os.POSIX_FADV_DONTNEED)
+        while b := f.read(BLOCK):
+            if cancel is not None and cancel.is_set():
+                raise Cancelled()
+            h.update(b)
+    return h.hexdigest()
 
 def sha256_bytes(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()

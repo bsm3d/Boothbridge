@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.4.0
+# Version du fichier : 1.5.0
 # Fonction du fichier : Checks the Mixxx export: a new standalone database that reads back with the program's own reader, with tracks and cues.
 
 import os

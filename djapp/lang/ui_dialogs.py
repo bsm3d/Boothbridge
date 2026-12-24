@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.4.0
+# Version du fichier : 1.5.0
 # Fonction du fichier : Translations for the program dialogs, such as player settings and the options window.
 
 CATALOG = {
@@ -192,7 +192,7 @@ CATALOG = {
         "Keep them and add": "Les garder et ajouter",
         "Replace them": "Les remplacer",
         "CDJ/USB always copies the audio: the players only read the key.": "CDJ/USB copie toujours l'audio : les platines ne lisent que la clé.",
-        "Target: CDJ-2000NXS2 and compatible players,\nFAT32 or exFAT key (NTFS is not read by the players).": "Cible : CDJ-2000NXS2 et platines compatibles,\nclé FAT32 ou exFAT (NTFS n'est pas lu par les platines).",
+        "Target: CDJ-2000NXS2 and compatible players,\nFAT32 key (NTFS is not read by the players, exFAT only by some recent ones).": "Cible : CDJ-2000NXS2 et platines compatibles,\nclé FAT32 (NTFS n'est pas lu par les platines, exFAT seulement par certaines récentes).",
         "Save the cache files in a ZIP file.": "Enregistre les fichiers du cache dans un fichier ZIP.",
         "The cache is empty, there is nothing to back up.": "Le cache est vide, il n'y a rien à sauvegarder.",
         "Delete the cache files. The next export analyses again.": "Supprime les fichiers du cache. Le prochain export analyse à nouveau.",

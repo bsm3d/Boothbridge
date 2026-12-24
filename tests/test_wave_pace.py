@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.4.0
+# Version du fichier : 1.5.0
 # Fonction du fichier : Checks that the waveform keeps the pace of the audio, so a late sound is drawn where it actually plays.
 
 # Each column took len // n samples and dropped the tail: 73 samples for 73.5 at 44.1 kHz
@@ -105,7 +105,7 @@ class WavePaceTests(unittest.TestCase):
     def test_the_caches_are_made_again(self):
         self.assertEqual(waveform.WAVE_VERSION, 2)
         self.assertEqual(usb.ANLZ_VERSION, 10)
-        self.assertEqual(native.VERSION, 6)
+        self.assertEqual(native.VERSION, 7)
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "a.wav"
             path.write_bytes(b"x")

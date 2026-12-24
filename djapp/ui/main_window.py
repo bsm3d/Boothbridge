@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.4.0
+# Version du fichier : 1.5.0
 # Fonction du fichier : Main window of the program with its menus, playlist tree, export and CDJ key actions, and drag and drop of sources.
 
 from __future__ import annotations
@@ -60,6 +60,7 @@ from .dialogs import (
     Options,
     Usage,
 )
+from .duplicator import DuplicateDialog
 from .formatter import FormatDialog
 from .musicbrowser import MusicBrowser
 from .player import Engine
@@ -428,6 +429,7 @@ class MainWindow(QMainWindow):
                 None,
                 (tr("Backup"), "", self.open_backup),
                 None,
+                (tr("&Duplicate a USB key..."), None, self.duplicate_key),
                 (tr("&Format a USB drive (FAT32)..."), None, self.format_usb),
                 (
                     tr("&Eject the output drive"),
@@ -1145,6 +1147,15 @@ class MainWindow(QMainWindow):
         dlg.exec()
         dlg.deleteLater()
 
+    # one job at a time on the keys: an export could be writing the one that is copied
+    def duplicate_key(self, *_):
+        if self.job is not None or self.key_reading():
+            self.status.setText(tr("Wait for the current job to finish."))
+            return
+        dlg = DuplicateDialog(self, self.cfg, lambda: self.engine.playing)
+        dlg.exec()
+        dlg.deleteLater()
+
     def use_formatted(self, path: str):
         if self.out.text().strip() != path:
             r = QMessageBox.question(
@@ -1345,7 +1356,7 @@ class MainWindow(QMainWindow):
                 continue
             if n.is_folder and old.isExpanded():
                 opened.add(id(n))
-            elif not n.is_folder and old.checkState(0) == Qt.Checked:
+            if not n.children and old.checkState(0) == Qt.Checked:
                 ticked.add(id(n))
         self.tree.blockSignals(True)
         self.tree.clear()
@@ -1395,7 +1406,8 @@ class MainWindow(QMainWindow):
             for i in range(it.childCount()):
                 c = it.child(i)
                 n = c.data(0, Qt.UserRole)
-                if not n.is_folder and c.checkState(0) == Qt.Checked:
+                # an empty folder counts: ticked alone, it would look like nothing ticked, which exports everything
+                if not n.children and c.checkState(0) == Qt.Checked:
                     keep.add(id(n))
                 walk(c)
 
@@ -1726,7 +1738,7 @@ class MainWindow(QMainWindow):
                 tr("NTFS drive"),
                 tr(
                     "The players don't read NTFS keys (they show NO DISK).\n"
-                    "Export anyway? You can copy the result to a FAT32 or exFAT key,\n"
+                    "Export anyway? You can copy the result to a FAT32 key,\n"
                     "or use Format drive... next to Output to make this key FAT32 (it erases it)."
                 ),
                 QMessageBox.Yes | QMessageBox.No,

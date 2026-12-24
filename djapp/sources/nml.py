@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.4.0
+# Version du fichier : 1.5.0
 # Fonction du fichier : Reader for the Traktor collection.nml file, with a size limit and tolerant XML text cleaning.
 
 from __future__ import annotations
@@ -231,10 +231,9 @@ def read_nodes(parent: ET.Element, by_key: dict[str, Track], keyed: dict) -> lis
     sub = parent.find("SUBNODES")
     for n in (sub if sub is not None else parent).findall("NODE"):
         kind, name = n.get("TYPE", ""), n.get("NAME", "")
+        # attention -> bug = a folder with nothing in it was dropped, and missing from the export
         if kind == "FOLDER":
-            kids = read_nodes(n, by_key, keyed)
-            if kids:
-                out.append(Node("folder", name, children=kids))
+            out.append(Node("folder", name, children=read_nodes(n, by_key, keyed)))
         elif kind == "PLAYLIST":
             pl = n.find("PLAYLIST")
             if pl is None:

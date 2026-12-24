@@ -16,6 +16,9 @@ carries them next to the program with their own licences.
 | soxr | resampling, through librosa | LGPL-2.1-or-later |
 | Pillow | artwork resizing | MIT-CMU |
 
+The sound of the K-Copy window is a real Amiga 600 floppy drive recorded by asie,
+[published on OpenGameArt](https://opengameart.org/content/amiga-600-floppy-drive-sounds) under CC0.
+
 Reading and writing audio tags is done by the program's own code, written from the public format
 specifications of ID3, FLAC, Ogg, MP4 and RIFF/AIFF.
 

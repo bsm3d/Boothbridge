@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.4.0
+# Version du fichier : 1.5.0
 # Fonction du fichier : Gives the tests one section at a time of the analysis files the native core writes, and puts sections back into a file.
 
 import struct

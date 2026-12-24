@@ -1,8 +1,9 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.4.0
+# Version du fichier : 1.5.0
 # Fonction du fichier : Checks native library loading on Windows: dependency search limits and ABI checks.
 
+import ctypes
 import runpy
 import sys
 import tempfile
@@ -159,6 +160,35 @@ class NativeHardeningTests(unittest.TestCase):
             self.assertIn("-mavx", command)
             self.assertIn("-ffp-contract=off", command)
             self.assertFalse({"-mavx2", "-mfma", "-march=native"} & set(command))
+
+    # what comes from outside is refused by the core itself, counted, and said once in the log
+    def test_the_core_refuses_what_it_cannot_read_and_the_log_says_it(self):
+        lib, u8p, u32p = native.LIB, ctypes.POINTER(ctypes.c_uint8), ctypes.POINTER(ctypes.c_uint32)
+        stat, flags = (u8p * 20)(), (ctypes.c_uint8 * 20)()
+        track = (native.TbTrack * 1)()
+        track[0].off[0], track[0].len[0] = 5000, 9
+        node, entry = (native.TbNode * 1)(), (native.TbEntry * 1)()
+        cue, sizes = (native.TbCue * 1)(), (ctypes.c_int64 * 2)()
+        cue[0].name_off, cue[0].name_len = 99, 5
+        waves = [ctypes.byref(native.TbWave(None, None, None, 0))] * 4
+        rows, lens, counts = (u8p * 20)(), (u32p * 20)(), (ctypes.c_uint32 * 20)()
+        rows[1], counts[1] = ctypes.cast(ctypes.create_string_buffer(8), u8p), 1
+        lens[1] = ctypes.cast((ctypes.c_uint32 * 1)(0xFFFFFFFF), u32p)
+        with patch.object(native, "_told", [0] * native.KINDS), patch.object(native, "_when", [0.0] * native.KINDS), \
+             self.assertLogs("djapp.native", "ERROR") as said:
+            self.assertEqual(lib.bb_pdb_build(None, None, None, None, None, None, 0), 0)
+            self.assertEqual(lib.bb_pdb_build(rows, lens, counts, stat, flags, None, 0), 0)
+            self.assertEqual(lib.bb_fold(None, 100, 4, None), 0)
+            self.assertEqual(lib.bb_bands(None, 100, None, None, 10, None, None, None), 0)
+            self.assertEqual(lib.bb_phase_hist(None, 9, 4, 4, None, 1, None), 0)
+            texts = (b"abc", 3, b"2026", 4)
+            self.assertEqual(lib.bb_pdb_write(track, 1, *texts, node, 0, entry, 0, node, 0, entry, 0, stat, None, 0), -1)
+            self.assertEqual(
+                lib.bb_anlz_build(b"/a", 2, 120.0, 10.0, 0.0, 1, cue, 1, None, 0, b"abc", 3, *waves, None, 0, None, 0, sizes), -1)
+            native.report()
+            native.report()
+        self.assertEqual(len(said.output), 1)
+        self.assertIn("was refused", said.output[0])
 
     def test_real_dll_fold_is_the_mean(self):
         samples = np.sin(np.arange(4000, dtype=np.float32) * .1)

@@ -1,11 +1,12 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.4.0
+# Version du fichier : 1.5.0
 # Fonction du fichier : Background job thread wrapper for loading collections and exporting, kept alive until it finishes.
 
 from __future__ import annotations
 
 import logging
+import sys
 import threading
 import traceback
 from time import monotonic
@@ -52,6 +53,14 @@ class Say:
     def phase(self, name):
         self.job.phase.emit(name)
 
+# Windows does not count a copy as activity: the PC went to sleep in the middle of a long one, with the key plugged in
+def stay_awake(on: bool):
+    if sys.platform == "win32":
+        import ctypes
+
+        # ES_CONTINUOUS, with ES_SYSTEM_REQUIRED while the job runs. The screen may turn off
+        ctypes.windll.kernel32.SetThreadExecutionState(ctypes.c_uint(0x80000001 if on else 0x80000000))
+
 class Job(QThread):
     progress = Signal(int, str)
     # a job with two stages says when the second one starts ("verify"): the window shows a gauge for each
@@ -75,6 +84,7 @@ class Job(QThread):
         _alive.discard(self)
 
     def run(self):
+        stay_awake(True)
         try:
             res = self.fn(
                 *self.args, progress=Say(self), cancel=self.stop, **self.kw
@@ -90,3 +100,5 @@ class Job(QThread):
             self.failed.emit(str(e))
         else:
             self.done.emit(res)
+        finally:
+            stay_awake(False)

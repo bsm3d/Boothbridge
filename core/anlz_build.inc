@@ -1,6 +1,6 @@
 // Boothbridge
 // © Benoit Saint-Moulin - 2026
-// Version du fichier : 1.4.0
+// Version du fichier : 1.5.0
 // Fonction du fichier : Native C++ builders for the ANLZ cue sections and the two analysis files, included after anlz.inc.
 
 // Boothbridge : native core, ANLZ cue sections and the two files
@@ -119,14 +119,22 @@ void append(std::vector<Out>& v, const std::vector<Out>& more) { v.insert(v.end(
 }  // namespace
 
 // Both files of a track. wave: the detail resolution, w400 / w100 / w1200 the other ones.
-// sizes[0] and sizes[1] get the sizes of the DAT and the EXT, the files are written to
+// names holds names_len bytes, a cue whose name is outside is refused. sizes[0] and sizes[1] get the sizes of the DAT and the EXT, the files are written to
 // dat / ext when they fit. Returns 0 on success, -1 for a value out of range.
 BB_API int32_t bb_anlz_build(const char* path, uint32_t path_len, double bpm, double duration,
                              double anchor, uint32_t frames, const TbCue* hot, uint32_t nhot,
-                             const TbCue* mem, uint32_t nmem, const char* names,
+                             const TbCue* mem, uint32_t nmem, const char* names, uint32_t names_len,
                              const TbWave* detail, const TbWave* w400, const TbWave* w100,
                              const TbWave* w1200, uint8_t* dat, int64_t dat_cap, uint8_t* ext,
                              int64_t ext_cap, int64_t* sizes) {
+    if (!sizes || (path_len && !path) || (nhot && !hot) || (nmem && !mem)) return guard::refuse<int32_t>(-1);
+    for (const TbWave* w : {detail, w400, w100, w1200})
+        if (!w || w->n < 0 || (w->n && (!w->low || !w->mid || !w->high))) return guard::refuse<int32_t>(-1);
+    for (int pass = 0; pass < 2; pass++)
+        for (uint32_t i = 0; i < (pass ? nmem : nhot); i++) {
+            const TbCue& c = pass ? mem[i] : hot[i];
+            if (c.name_len && (!names || c.name_off > names_len || c.name_len > names_len - c.name_off)) return guard::refuse<int32_t>(-1);
+        }
     try {
         Wave d = {detail->low, detail->mid, detail->high, detail->n};
         Wave a = {w400->low, w400->mid, w400->high, w400->n};
@@ -146,10 +154,13 @@ BB_API int32_t bb_anlz_build(const char* path, uint32_t path_len, double bpm, do
 
         sizes[0] = int64_t(dfile.size());
         sizes[1] = int64_t(efile.size());
-        if (dat_cap >= sizes[0]) std::memcpy(dat, dfile.data(), dfile.size());
-        if (ext_cap >= sizes[1]) std::memcpy(ext, efile.data(), efile.size());
+        if (dat && dat_cap >= sizes[0]) std::memcpy(dat, dfile.data(), dfile.size());
+        if (ext && ext_cap >= sizes[1]) std::memcpy(ext, efile.data(), efile.size());
         return 0;
+    } catch (const Failure&) {
+        return -1;
     } catch (...) {
+        guard::caught();
         return -1;
     }
 }

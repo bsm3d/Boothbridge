@@ -12,9 +12,11 @@ Reads: Traktor NML, rekordbox XML, VirtualDJ, iTunes or Music `Library.xml`, Den
 
 Writes: rekordbox XML, M3U8, Traktor NML, VirtualDJ lists, Mixxx, iTunes XML, CSV, JSON, PLS, XSPF, a ZIP backup, a CDJ USB key.
 
+**K-Copy** makes a second CDJ key from the first, in the same program that wrote it. It checks the format of both keys, copies only what changed since the last time, then reads every file back from the key and compares it with the source. A file that is not identical is named. The two grids that fill up are a nod to the disk copiers of the Amiga.
+
 It also has a playlist and cue editor, beat grid detection, an ID tag editor, an audio check and a music browser. The interface is in English and French. It runs on Windows (installer and portable build), and from source on macOS and Linux.
 
-Version 1.4.0. Boothbridge is free for personal and other noncommercial use. Companies and any commercial use: contact the author.
+Version 1.5.0. Boothbridge is free for personal and other noncommercial use. Companies and any commercial use: contact the author.
 
 ## System requirements
 
@@ -42,6 +44,10 @@ The cue editor: hot cues, memory cues and loops on the waveform, with the beat g
 The ID tag editor, which can write the tags to the audio file and keeps the artwork.
 
 <img src="images/screenshot_tags.png" alt="The ID tag editor with the artwork of a track" width="640">
+
+K-Copy, which makes a second key and reads it back.
+
+<img src="images/screenshot_kcopy.png" alt="The K-Copy window: two grids, the source read on the left, the copy verified on the right" width="560">
 
 The music browser and the settings that are written to a CDJ key for the player.
 

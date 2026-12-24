@@ -1,6 +1,6 @@
 // Boothbridge
 // © Benoit Saint-Moulin - 2026
-// Version du fichier : 1.4.0
+// Version du fichier : 1.5.0
 // Fonction du fichier : Native C++ builder for export.pdb table rows, with UTF-8 to UTF-16 conversion, included by fastcore.cpp.
 
 // Boothbridge : native core, export.pdb rows (what pdbwrite.py builds)
@@ -49,9 +49,9 @@ struct Failure {};     // thrown inside the builders, caught at the C boundary
 struct RowB {
     Bytes buf;
     explicit RowB(size_t fixed) : buf(fixed, 0) {}
-    void w8(size_t o, uint32_t v) { buf[o] = uint8_t(v); }
-    void w16(size_t o, uint32_t v) { put16(buf.data(), o, v); }
-    void w32(size_t o, uint32_t v) { put32(buf.data(), o, v); }
+    void w8(size_t o, uint32_t v) { BB_CHECK(o < buf.size()); buf[o] = uint8_t(v); }
+    void w16(size_t o, uint32_t v) { BB_CHECK(o + 2 <= buf.size()); put16(buf.data(), o, v); }
+    void w32(size_t o, uint32_t v) { BB_CHECK(o + 4 <= buf.size()); put32(buf.data(), o, v); }
     // position of the string, as the offset the row stores
     uint32_t put(const char* s, uint32_t n) {
         Bytes b;
@@ -160,6 +160,7 @@ struct TbEntry {
 // (long ones on a 4 byte boundary) and the row ends on one. Returns the size, written to out when cap is big enough,
 // -1 when the text is not UTF-8 or too long.
 BB_API int64_t bb_string_row(const uint8_t* fixed, uint32_t nfixed, const char* text, uint32_t ntext, uint8_t* out, int64_t cap) {
+    if ((nfixed && !fixed) || (ntext && !text)) return guard::refuse<int64_t>(-1);
     try {
         RowB row(nfixed);
         if (nfixed) std::memcpy(row.buf.data(), fixed, nfixed);
@@ -167,22 +168,34 @@ BB_API int64_t bb_string_row(const uint8_t* fixed, uint32_t nfixed, const char* 
         Bytes done = row.done();
         if (out && cap >= int64_t(done.size())) std::memcpy(out, done.data(), done.size());
         return int64_t(done.size());
+    } catch (const Failure&) {
+        return -1;
     } catch (...) {
+        guard::caught();
         return -1;
     }
 }
 
-// Whole export.pdb from flat track and playlist arrays. Strings are UTF-8 slices of blob, today is the date string.
+// Whole export.pdb from flat track and playlist arrays. Strings are UTF-8 slices of blob (blob_len bytes, a slice outside is refused), today is the date string.
 // hist / plays: play history kept from the key, a list as a node (id and name only), an entry as three u32 in row order (track id, list id, place).
 // stat: the 20 static pages or null. Returns the size, 0 when a row does not fit in a page, -1 when a value is out of range or a string cannot be written.
-BB_API int64_t bb_pdb_write(const TbTrack* tr, uint32_t ntr, const char* blob, const char* today,
+BB_API int64_t bb_pdb_write(const TbTrack* tr, uint32_t ntr, const char* blob, uint32_t blob_len, const char* today,
                             uint32_t today_len, const TbNode* nodes, uint32_t nnodes,
                             const TbEntry* entries, uint32_t nentries,
                             const TbNode* hist, uint32_t nhist,
                             const TbEntry* plays, uint32_t nplays,
                             const uint8_t* const* stat, uint8_t* out, int64_t cap) {
+    if (!blob || !today || !stat || (ntr && !tr) || (nnodes && !nodes) || (nentries && !entries) || (nhist && !hist) || (nplays && !plays))
+        return guard::refuse<int64_t>(-1);
     try {
-        auto str = [&](uint32_t off, uint32_t len) { return std::string(blob + off, len); };
+        auto slice = [&](uint32_t off, uint32_t len) {
+            if (off > blob_len || len > blob_len - off) {
+                guard::note(guard::ARGUMENT);
+                throw Failure();
+            }
+            return blob + off;
+        };
+        auto str = [&](uint32_t off, uint32_t len) { return std::string(slice(off, len), len); };
         std::string today_s(today, today_len);
         Lookup artists, albums, genres, labels, keysl;
         std::vector<Bytes> track_rows;
@@ -275,7 +288,7 @@ BB_API int64_t bb_pdb_write(const TbTrack* tr, uint32_t ntr, const char* blob, c
             const TbNode& n = nodes[i];
             RowB r(20);
             r.w32(0, n.parent); r.w32(4, 0); r.w32(8, n.sort); r.w32(12, n.id); r.w32(16, n.folder ? 1 : 0);
-            r.put(blob + n.off, n.len);
+            r.put(slice(n.off, n.len), n.len);
             tree_rows.push_back(r.done());
         }
         for (uint32_t i = 0; i < nentries; i++) {
@@ -308,7 +321,10 @@ BB_API int64_t bb_pdb_write(const TbTrack* tr, uint32_t ntr, const char* blob, c
         src[0].shifted = src[2].shifted = src[3].shifted = true;
         for (int t = 0; t < N_TABLES; t++) src[t].stat = stat[t];
         return build_file(src, out, cap);
+    } catch (const Failure&) {
+        return -1;
     } catch (...) {
+        guard::caught();
         return -1;
     }
 }
