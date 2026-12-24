@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.0
+# Version du fichier : 1.5.1
 # Fonction du fichier : Prepares the ANLZ0000.DAT and .EXT analysis files of a CDJ export: folder, waveforms and cue colours, handed to the native core that writes them.
 
 # The sections are written by core/anlz.inc and core/anlz_build.inc, from rekordbox exports checked against the track content.
@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from ... import native
 from ...analysis import Audio
-from ...model import Cue, Track
+from ...model import FADE_IN, FADE_OUT, Cue, Track
 from ...sources.rbxml import RB_COLORS
 from ..rbxml import HOT_RGB
 
@@ -253,8 +253,9 @@ def cue_color(c: Cue) -> tuple[int, int]:
 def hot_cues(t: Track) -> list[Cue]:
     return [c for c in t.hot_cues() if c.hotcue < MAX_HOT_CUES][:MAX_HOT_CUES]
 
+# a player has cues and loops only: a fade is written as a cue, and never as a loop
 def _native_cue(c: Cue):
-    return c.hotcue, c.start, c.length, c.name.strip(), *cue_color(c)
+    return c.hotcue, c.start, 0.0 if c.kind in (FADE_IN, FADE_OUT) else c.length, c.name.strip(), *cue_color(c)
 
 # (DAT, EXT). A track without a grid, or without a tempo, goes with no beat
 def build(t: Track, usb_path: str, audio: Audio) -> tuple[bytes, bytes]:

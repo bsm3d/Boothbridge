@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.0
+# Version du fichier : 1.5.1
 # Fonction du fichier : Main window of the program with its menus, playlist tree, export and CDJ key actions, and drag and drop of sources.
 
 from __future__ import annotations

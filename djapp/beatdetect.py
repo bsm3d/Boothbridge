@@ -1,20 +1,21 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.0
+# Version du fichier : 1.5.1
 # Fonction du fichier : Detects tempo and first beat of tracks without a beat grid, by autocorrelation of the onset curve.
 
 #
 # The kicks, snares and hats are looked for in three bands. Autocorrelation finds periods in their onset curve, a weighted
 # score picks one, and a straight line through the beats of the whole track gives the tempo and the first beat.
-# Drifting live recordings still need a manual grid
+# A band that drifts has no straight line: its result is said to be not reliable, and it needs a manual grid
 
 from __future__ import annotations
 
 import logging
 import math
 import os
+import re
 from concurrent.futures import FIRST_COMPLETED, ProcessPoolExecutor, wait
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from . import native
 from .export.files import Cancelled
@@ -66,6 +67,18 @@ CLEAR_LEAD = 3.0
 RELIABLE_AT = 0.3
 # from here a fast result can also be read at half the tempo, and the user may prefer it
 HALF_OFFER_BPM = 135.0
+# below it a result can be read at twice the tempo, which stays under OCTAVE_LIMIT
+DOUBLE_OFFER_BPM = OCTAVE_LIMIT / 2
+# styles counted near 174, never near 87
+FAST_STYLES = re.compile(r"\b(drum\s*(&|and|n|'n'?|\+)\s*bass|d\s*(&|n|'n'?)\s*b|jungle|neurofunk|jump\s*up)\b", re.IGNORECASE)
+# The grid of a band that drifts leaves the beat and comes back: each part of this many beats is laid on the usual shape of a beat,
+# up to this share of a beat away. Too many parts further than DRIFT_MS from the others: not reliable.
+# On 3173 tracks said to be reliable: 179 refused, 4 of them among the 1930 with a whole tempo
+DRIFT_BEATS, DRIFT_REACH, DRIFT_MS, DRIFT_SHARE = 32, 0.2, 25.0, 0.2
+KNOWN_LOW = 75.0
+DRIFT_LIKE = 0.6  # a part that looks less than this like the others (a break, a solo voice) is not judged
+# a part that is the usual shape itself, moved by more than the reach, comes after a cut. Near half a beat it may be hats alone
+CUT_LIKE, CUT_REACH = 0.9, 0.42
 # seconds: cut in 3 parts, in 2, or measured whole
 LONG_TRACK, MEDIUM_TRACK = 45.0, 20.0
 
@@ -75,10 +88,12 @@ class BeatResult:
     first_beat_ms: float
     # 0..1, a pulse that stands out from its neighbours and holds on the whole track
     confidence: float
+    # the beats stay on the grid from end to end. The tempo of a track that drifts is right, its grid is not
+    steady: bool = True
 
     @property
     def reliable(self) -> bool:
-        return self.confidence >= RELIABLE_AT
+        return self.confidence >= RELIABLE_AT and self.steady
 
 # --------------------------------------------------------
 # mean over size frames, centred, same length
@@ -122,6 +137,19 @@ def onset_curve(y, rate: int):
 
 def half_tempo(bpm: float) -> float | None:
     return round(bpm / 2, 4) if bpm >= HALF_OFFER_BPM else None
+
+def double_tempo(bpm: float) -> float | None:
+    return round(bpm * 2, 4) if HALF_OFFER_BPM / 2 <= bpm <= DOUBLE_OFFER_BPM else None
+
+# 87 or 174: the sound does not say it, both are the same beats. The tempo the track already has says how it is counted, then its style
+def settle_octave(r: BeatResult, known: float = 0.0, genre: str = "") -> BeatResult:
+    other = half_tempo(r.bpm) or double_tempo(r.bpm)
+    if other is None:
+        return r
+    # a tempo marked under KNOWN_LOW is a miscount more often than a choice (69 for a techno track at 138)
+    if known >= KNOWN_LOW and min(abs(known / r.bpm - 1), abs(known / other - 1)) <= 0.02:
+        return replace(r, bpm=other) if abs(known / other - 1) <= 0.02 else r
+    return replace(r, bpm=other) if other > r.bpm and FAST_STYLES.search(genre or "") else r
 
 # from these shares of balance between odd and even beats they count as equal, and what half the tempo then loses
 EVEN_LOW, EVEN_MID, EVEN_DROP = 0.9, 0.95, 12.0
@@ -397,6 +425,52 @@ def consistency(flux, period: float, parts: int):
     return (max(periods) - min(periods)) / (sum(periods) / parts), min(clarity)
 
 # --------------------------------------------------------
+# share of the parts of the track whose beats are away from the grid, the usual place of the beats being the middle one.
+# 0.0 when there are not three parts to compare
+# attention -> bug = the tempos of three parts were compared, never the places: a band that slows down and comes back kept the same
+# tempo in each, its grid 60 ms off the beats in places and still said to be reliable
+def drift_share(flux, period: float, phase: float, step: float) -> float:
+    span = period * DRIFT_BEATS
+    parts = int((len(flux) - phase) // span)
+    loud = flux[flux > 0]
+    if parts < 3 or not len(loud):
+        return 0.0
+    first = math.ceil(phase)
+    places = np.arange(first, len(flux)) - phase
+    part = (places // span).astype(int)
+    kept = part < parts
+    bins = ((places % period) / period * PHASE_BINS).astype(int) % PHASE_BINS
+    # one loud hit must not stand for its whole part
+    weights = np.minimum(flux[first:], float(np.percentile(loud, 98)))
+    hists = np.bincount(
+        part[kept] * PHASE_BINS + bins[kept], weights=weights[kept], minlength=parts * PHASE_BINS
+    ).reshape(parts, PHASE_BINS)
+    kernel = np.hanning(9)[1:-1]
+    shapes = sum(k * np.roll(hists, i - 3, axis=1) for i, k in enumerate(kernel))
+    shapes = shapes - shapes.mean(axis=1, keepdims=True)
+    shapes /= np.maximum(np.linalg.norm(shapes, axis=1, keepdims=True), 1e-9)
+    reach, far = round(DRIFT_REACH * PHASE_BINS), round(CUT_REACH * PHASE_BINS)
+    moves = np.arange(-far, far + 1)
+    near = np.abs(moves) <= reach
+    # from the part the most like the others: a mean of the two sides of a cut would have the beats of both
+    usual = shapes[int((shapes @ shapes.T).sum(axis=1).argmax())]
+    # the usual shape is blurred by the drift itself: made again from the parts once they are put together
+    for turn in range(3):
+        usual = usual / max(float(np.linalg.norm(usual)), 1e-9)
+        like = shapes @ np.stack([np.roll(usual, m) for m in moves], axis=1)
+        best = np.where(near, like, -1.0).argmax(axis=1)
+        top = like[np.arange(parts), best]
+        # the part it started from is one of them, there is always one
+        if turn < 2:
+            usual = np.mean([np.roll(s, -moves[b]) for s, b, t in zip(shapes, best, top) if t >= DRIFT_LIKE], axis=0)
+    cut = (like.max(axis=1) >= CUT_LIKE) & (top < DRIFT_LIKE)
+    best = np.where(cut, like.argmax(axis=1), best)
+    judged = moves[best][cut | (top >= DRIFT_LIKE)] / PHASE_BINS * period * step * 1000
+    if len(judged) < 3:
+        return 0.0
+    return float((np.abs(judged - np.median(judged)) > DRIFT_MS).mean())
+
+# --------------------------------------------------------
 def confidence_of(spread: float, prominence: float, lead: float = CLEAR_LEAD) -> float:
     strength = max(0.0, min(1.0, prominence - 1.0))
     steadiness = (
@@ -558,6 +632,7 @@ def detect(y, rate: int) -> BeatResult:
         bpm=round(60 / (period * step), 4),
         first_beat_ms=max(0.0, round((first * step + origin) * 1000, 3)),
         confidence=round(confidence_of(spread, prominence, lead), 3),
+        steady=drift_share(sharp, period, phase, step) < DRIFT_SHARE,
     )
 
 # a batch of this many tracks or more is shared between processes, up to BATCH_WORKERS of them. A smaller one runs here:

@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.0
+# Version du fichier : 1.5.1
 # Fonction du fichier : Checks that a merge keeps the analysis files of unchanged tracks, so untouched tracks are not decoded again.
 
 # A merge keeps the analysis files of the tracks that stay on the key, so untouched tracks are not decoded again (a whole-audio read from the drive).

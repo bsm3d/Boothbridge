@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.0
+# Version du fichier : 1.5.1
 # Fonction du fichier : Checks that archives and inputs from outside are rejected or sealed safely, including hostile entries.
 
 import hashlib

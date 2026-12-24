@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.0
+# Version du fichier : 1.5.1
 # Fonction du fichier : Checks that two different songs with the same generated name both stay on the key without replacing each other.
 
 # Two different songs with the same generated name (artist, album, file name) must both stay on the key.

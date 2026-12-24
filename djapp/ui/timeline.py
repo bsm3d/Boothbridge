@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.0
+# Version du fichier : 1.5.1
 # Fonction du fichier : Qt cue timeline dialog for one track, where cues can be edited, moved and deleted, and the beat grid detected or set.
 
 from __future__ import annotations
@@ -470,6 +470,7 @@ class Timeline(QDialog):
         # the editor was closed while the analysis finished: nothing to ask, nothing to apply
         if self.detect_job is not None and self.detect_job.stop.is_set():
             return
+        r = beatdetect.settle_octave(r, self.t.bpm, self.t.genre)
         if not self.confirm_detected(r):
             return
         self.bpm_box.setValue(r.bpm)

@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.0
+# Version du fichier : 1.5.1
 # Fonction du fichier : Checks the key merge in the main window: the question before export, the Options setting and the help text.
 
 # main window side of the keys that already have playlists: the question before an export, the

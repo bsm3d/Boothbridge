@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.0
+# Version du fichier : 1.5.1
 # Fonction du fichier : Checks that the CDJ key reader gives back what the export wrote, in a round trip.
 
 import os
@@ -101,12 +101,14 @@ class RoundTripTests(Base):
         self.assertEqual((got.cues[0].start, got.cues[0].length), (1000.0, 501.0))  # the end is rounded on its own
         self.assertEqual(got.cues[1].name, "memory")
 
-    def test_load_kind_cues_come_back_as_plain_cues(self):
+    def test_load_and_fade_cues_come_back_as_plain_cues(self):
         t = make_track(self.music, "load", 4)
-        t.cues = [Cue(kind=3, start=100, hotcue=0), Cue(kind=1, start=200, hotcue=1)]  # LOAD, FADE_IN
+        # LOAD, FADE_IN, FADE_OUT with a length that must not make a loop of it, and a grid marker, which is no cue
+        t.cues = [Cue(kind=3, start=100, hotcue=0), Cue(kind=1, start=200, hotcue=1), Cue(kind=2, start=300, length=50, hotcue=2),
+                  Cue(kind=4, start=400, hotcue=3)]
         self.export([Node("playlist", "P", tracks=[t])])
         got = key.load(str(self.out))[0].tracks[0]
-        self.assertEqual([(c.kind, c.hotcue) for c in got.cues], [(CUE, 0)])
+        self.assertEqual([(c.kind, c.start, c.hotcue) for c in got.cues], [(CUE, 100.0, 0), (CUE, 200.0, 1), (CUE, 300.0, 2)])
 
 
 # --------------------------------------------------------

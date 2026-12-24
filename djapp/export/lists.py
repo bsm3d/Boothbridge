@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.0
+# Version du fichier : 1.5.1
 # Fonction du fichier : Writes playlists as CSV, JSON, PLS and XSPF files, with one file per playlist for the list formats.
 
 from __future__ import annotations

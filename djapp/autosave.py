@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.0
+# Version du fichier : 1.5.1
 # Fonction du fichier : Timestamped copies of the project, like Traktor's Backup folder: one at open, one before a save replaces the file, one while there are unsaved changes, and the source of the last good copy when a project file is damaged.
 
 from __future__ import annotations

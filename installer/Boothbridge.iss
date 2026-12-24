@@ -1,13 +1,13 @@
 ; Boothbridge
 ; © Benoit Saint-Moulin - 2026
-; Version du fichier : 1.5.0
+; Version du fichier : 1.5.1
 ; Fonction du fichier : Inno Setup script that installs the portable build in Program Files, with the publisher, version and icon details.
 
 ; Build: ISCC.exe installer\Boothbridge.iss   (after python build.py)
 
 #define AppName "Boothbridge"
 #ifndef AppVersion
-  #define AppVersion "1.5.0"
+  #define AppVersion "1.5.1"
 #endif
 #define AppExe "Boothbridge.exe"
 ; the edition is added to the name of the setup, build.py gives it

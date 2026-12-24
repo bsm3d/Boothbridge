@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.0
+# Version du fichier : 1.5.1
 # Fonction du fichier : Manual check list of the application, one step per entry with its zone, title, action and expected result.
 
 # Le test de formatage ne lance jamais l'effacement d'un disque : il s'arrête avant confirmation.

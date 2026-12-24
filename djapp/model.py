@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.0
+# Version du fichier : 1.5.1
 # Fonction du fichier : Collection model shared by every source and export: tracks, cues, playlist nodes, and the units of each field.
 
 # units are fixed here once, so parsers convert on the way in and exporters on the way
@@ -83,14 +83,15 @@ class Track:
     def uid(self) -> str:
         return self.audio_id or self.path
 
+    # attention -> bug = the fade-in and fade-out cues of Traktor were left out: their pads were empty on the key, without a word
     def hot_cues(self) -> list[Cue]:
         return sorted(
-            (c for c in self.cues if c.hotcue >= 0 and c.kind in (CUE, LOOP, LOAD)),
+            (c for c in self.cues if c.hotcue >= 0 and c.kind != GRID),
             key=lambda c: c.hotcue,
         )
 
     def memory_cues(self) -> list[Cue]:
-        return [c for c in self.cues if c.hotcue < 0 and c.kind in (CUE, LOOP, LOAD)]
+        return [c for c in self.cues if c.hotcue < 0 and c.kind != GRID]
 
 # ----------------------------------------------------------------
 @dataclass(slots=True, eq=False)

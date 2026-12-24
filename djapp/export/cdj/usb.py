@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.0
+# Version du fichier : 1.5.1
 # Fonction du fichier : Drives a full export to a USB key for CDJ players: audio copy, analysis files, artwork, export.pdb and checksums, in order.
 
 # Order matters: audio first, analysis and pictures next, export.pdb last.
@@ -19,7 +19,7 @@ from concurrent.futures import ProcessPoolExecutor, as_completed
 from dataclasses import dataclass, field
 
 from ... import tags
-from ...model import Node, Track, empty_folders, playlists, prune, unique_tracks
+from ...model import FADE_IN, FADE_OUT, Node, Track, empty_folders, playlists, prune, unique_tracks
 from ...mp3time import lead_seconds, to_decks
 from ...settings import cache_dir
 from ...sources import key
@@ -110,6 +110,9 @@ def cache_key(t: Track, usb: str) -> str:
         t.duration,
         cue_fields,
     )
+    # the fades were not written before: only the tracks that have one are analysed again
+    if any(c.kind in (FADE_IN, FADE_OUT) for c in t.cues):
+        fields = (*fields, "fades")
     # only the files with a lead are analysed again, the rest of the cache stays good
     lead = lead_seconds(t.path)
     fingerprint = repr((*fields, lead) if lead else fields)

@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.0
+# Version du fichier : 1.5.1
 # Fonction du fichier : Undo and redo history of cue edits per track, shared by the player and the cue timeline.
 
 from __future__ import annotations

@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.0
+# Version du fichier : 1.5.1
 # Fonction du fichier : Regression tests from the review of the readers: project copies and repair, lost files found again, MP3 lead, Mixxx marks, network volumes, file URLs, settings.
 
 import json

@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.0
+# Version du fichier : 1.5.1
 # Fonction du fichier : iTunes XML export writing a Library.xml property list that Apple Music and iTunes can import.
 
 # A property list written by plistlib: header, Tracks keyed by track id, Playlists as a

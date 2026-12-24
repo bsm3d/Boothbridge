@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.0
+# Version du fichier : 1.5.1
 # Fonction du fichier : Qt dialog that duplicates a USB key, with one grid of cells for the source and one for the copy, as X-Copy did.
 
 import logging

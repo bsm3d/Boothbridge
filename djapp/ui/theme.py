@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.0
+# Version du fichier : 1.5.1
 # Fonction du fichier : Colour constants and the single Qt stylesheet of the interface, including the accent, cue pad and state colours.
 
 from pathlib import Path

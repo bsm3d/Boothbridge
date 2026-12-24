@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.0
+# Version du fichier : 1.5.1
 # Fonction du fichier : Qt playlist details window with the player, a sortable track list, drag reorder and track properties.
 
 from __future__ import annotations
@@ -1179,6 +1179,8 @@ class PlaylistWindow(QWidget):
             if before is None or (t.bpm, t.grid) != before:
                 skipped += 1
                 continue
+            if not isinstance(result, str):
+                result = beatdetect.settle_octave(result, t.bpm, t.genre)
             if isinstance(result, str):
                 errors.append(f"{t.title or t.path}: {result}")
             elif not result.reliable and not (
@@ -1209,10 +1211,11 @@ class PlaylistWindow(QWidget):
         if errors:
             QMessageBox.warning(self, tr("Detect beat grids"), "\n".join(errors))
 
-    # a fast result can be read at half the tempo (159 or 79.5): the user picks, the beats stay on the same grid
+    # a result can be read at half the tempo (159 or 79.5) or at twice (87 or 174): the user picks, the beats stay on the same grid
     def choose_tempo(self, t: Track, r: beatdetect.BeatResult) -> float:
-        half = beatdetect.half_tempo(r.bpm)
-        if half is None:
+        half, double = beatdetect.half_tempo(r.bpm), beatdetect.double_tempo(r.bpm)
+        other = half or double
+        if other is None:
             return r.bpm
         box = QMessageBox(self)
         box.setWindowTitle(tr("Detect BPM"))
@@ -1224,16 +1227,24 @@ class PlaylistWindow(QWidget):
                 half=f"{half:.3f}",
                 current=f"{t.bpm:.3f}",
             )
+            if half
+            else tr(
+                "Detected {bpm} BPM. The same music can be counted at twice the tempo, {double} BPM.\n\n"
+                "Current: {current} BPM.",
+                bpm=f"{r.bpm:.3f}",
+                double=f"{other:.3f}",
+                current=f"{t.bpm:.3f}",
+            )
         )
         full_button = box.addButton(
             tr("Use {value}", value=f"{r.bpm:.3f}"), QMessageBox.AcceptRole
         )
-        half_button = box.addButton(
-            tr("Use {value}", value=f"{half:.3f}"), QMessageBox.AcceptRole
+        other_button = box.addButton(
+            tr("Use {value}", value=f"{other:.3f}"), QMessageBox.AcceptRole
         )
         box.setDefaultButton(full_button)
         box.exec()
-        return half if box.clickedButton() is half_button else r.bpm
+        return other if box.clickedButton() is other_button else r.bpm
 
     def confirm_doubtful(self, t: Track, r: beatdetect.BeatResult) -> bool:
         now = tr(

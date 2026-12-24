@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.0
+# Version du fichier : 1.5.1
 # Fonction du fichier : Checks audio files for header and stream integrity in isolated processes, with an optional ClamAV scan.
 
 # read-only header and full-stream checks; decoder acceptance is not a checksum

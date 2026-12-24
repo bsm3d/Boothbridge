@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.0
+# Version du fichier : 1.5.1
 # Fonction du fichier : Translations for the playlist details window and the ID tag editor.
 
 CATALOG = {
@@ -75,6 +75,7 @@ CATALOG = {
         "Analyse {n} track(s)? A reliable result replaces the tempo and the first beat, unreliable ones are skipped. Ctrl+Z undoes the whole batch.": "Analyser {n} morceau(x) ? Un résultat fiable remplace le tempo et le premier temps, les résultats peu fiables sont ignorés. Ctrl+Z annule tout le lot.",
         "Detection cancelled; no grids changed": "Détection annulée, aucune grille modifiée",
         "Beat grid detected for {n} track(s), {skipped} skipped (unreliable or edited during analysis), {failed} failed": "Grille de tempo détectée pour {n} morceau(x), {skipped} ignoré(s) (peu fiables ou modifiés pendant l'analyse), {failed} en échec",
+        "Detected {bpm} BPM. The same music can be counted at twice the tempo, {double} BPM.\n\nCurrent: {current} BPM.": "{bpm} BPM détectés. La même musique peut être comptée au double du tempo, {double} BPM.\n\nActuel : {current} BPM.",
         "Detected {bpm} BPM. The same music can be counted at half the tempo, {half} BPM.\n\nCurrent: {current} BPM.": "{bpm} BPM détectés. La même musique peut être comptée à la moitié du tempo, {half} BPM.\n\nActuel : {current} BPM.",
         "Use {value}": "Utiliser {value}",
         "{bpm} BPM, first beat {beat}": "{bpm} BPM, premier temps {beat}",

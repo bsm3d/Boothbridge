@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.0
+# Version du fichier : 1.5.1
 # Fonction du fichier : Builds a small synthetic music collection in a temp folder: WAV files, playlists and a few missing tracks.
 
 # A small synthetic collection in a temp folder: short WAV files, a Traktor NML, an M3U,

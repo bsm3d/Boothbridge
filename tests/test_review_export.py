@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.0
+# Version du fichier : 1.5.1
 # Fonction du fichier : Checks the fixes of the export review: damaged covers, long names with a dot, one row per file of a key, audio that cannot be read.
 
 import io

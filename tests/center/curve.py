@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.0
+# Version du fichier : 1.5.1
 # Fonction du fichier : Qt widget that draws the memory curve per cycle, with the warm-up shaded and the fitted line on top.
 
 from __future__ import annotations

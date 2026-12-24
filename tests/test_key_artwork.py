@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.0
+# Version du fichier : 1.5.1
 # Fonction du fichier : Checks the pictures of a key when an export is merged: kept tracks keep their picture, unused pictures go.
 
 # A track that stays on the key keeps its picture and number; new ones are numbered after the highest.

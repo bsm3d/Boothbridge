@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.0
+# Version du fichier : 1.5.1
 # Fonction du fichier : Builds the fixed files a CDJ key holds besides tracks: four player settings files and four small menu and history tables.
 
 # Built from the values below, no Pioneer file is embedded. Values were read off rekordbox 6 exports (black box study).

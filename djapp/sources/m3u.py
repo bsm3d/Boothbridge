@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.0
+# Version du fichier : 1.5.1
 # Fonction du fichier : M3U and M3U8 playlist reader that resolves track paths, with BOM-aware text decoding.
 
 from __future__ import annotations

@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.0
+# Version du fichier : 1.5.1
 # Fonction du fichier : Dialog that runs the audio verification of a collection and shows the status of each file in a tree.
 
 from collections import Counter

@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.0
+# Version du fichier : 1.5.1
 # Fonction du fichier : Reads the four CDJ player settings files, checks their envelope and changes single settings without rebuilding them.
 
 # The four files in PIONEER (see reference.py) share one envelope. This module checks that

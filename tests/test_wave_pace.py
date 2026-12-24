@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.0
+# Version du fichier : 1.5.1
 # Fonction du fichier : Checks that the waveform keeps the pace of the audio, so a late sound is drawn where it actually plays.
 
 # Each column took len // n samples and dropped the tail: 73 samples for 73.5 at 44.1 kHz

@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.0
+# Version du fichier : 1.5.1
 # Fonction du fichier : Takes playlists off a CDJ key, and the audio and analysis files of the tracks that no other playlist holds.
 
 # The database of a key is written whole, so a removal is a rewrite of it without the playlists.

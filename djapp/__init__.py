@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.0
+# Version du fichier : 1.5.1
 # Fonction du fichier : Package marker that re-exports the program name, author, version and website from brand.py.
 
 from .brand import APP_NAME, AUTHOR, SITE, VERSION, WEBSITE
