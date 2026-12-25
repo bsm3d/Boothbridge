@@ -6,7 +6,9 @@
 # Copies the package to build/stage and turns each module into a .pyd (Cython, then gcc). The two __init__ files with logic go through PyArmor instead.
 # Needs cython, pyarmor and MinGW gcc (CC or BB_CXX when it is not on the PATH). --native only builds core/fastcore.cpp beside the sources.
 # --check builds a second library in build/check for the tests, slower: its asserts, those of the C++ library and the undefined behaviour checks stop
-# the program where the fault is. Never shipped.
+# the program where the fault is. The compiler warnings are read first, one is enough to stop. Never shipped.
+# --asan makes build/asan, a copy of the program that stops where memory is used after it is freed or past its end. It runs under its own
+# python: build/asan/asan_python.exe -m pytest -p no:faulthandler, with APP_ROOT and PYTHONPATH on build/asan. Never shipped.
 # python compile_core.py
 
 from __future__ import annotations
@@ -169,13 +171,36 @@ def find_cc() -> str:
         sys.exit("no C compiler: install MSYS2 ucrt64 (gcc), or set CC")
     return found
 
-# gcc for Windows has no library for the address or undefined behaviour sanitizers: the second one works without it, as a trap
+# gcc for Windows has no library for the address or undefined behaviour sanitizers: the second one works without it, as a trap.
+# The containers of the check know their own iterators and bounds (_GLIBCXX_DEBUG)
 RELEASE = ["-O2", "-DNDEBUG"]
 CHECKED = [
-    "-O1", "-g", "-D_GLIBCXX_ASSERTIONS", "-fsanitize=undefined", "-fno-sanitize=vptr,alignment", "-fsanitize-undefined-trap-on-error",
+    "-O1", "-g", "-D_GLIBCXX_DEBUG", "-fsanitize=undefined,float-cast-overflow", "-fno-sanitize=vptr,alignment",
+    "-fsanitize-undefined-trap-on-error",
+]
+# --asan: memory freed and used again, read past its end. Only clang of the MSYS2 clang64 folder has the library on Windows
+ASAN = ["-O1", "-g", "-fno-omit-frame-pointer", "-fsanitize=address"]
+CLANG64 = Path(os.environ.get("BB_CLANG", "C:/msys64/clang64/bin/clang++.exe"))
+# each one stops the check: a lifetime, a null or a hidden name the compiler sees by itself
+WARNINGS = [
+    "-Wall", "-Wextra", "-Wshadow", "-Wnull-dereference", "-Wdangling-reference", "-Wdangling-pointer=2", "-Wuse-after-free=3",
+    "-Wreturn-local-addr", "-Werror",
 ]
 
-def build_native(dest: Path, checked: bool = False):
+# our own code read with the warnings on, built as the release is: what it warns of is what ships. Nothing is kept
+def warn_native():
+    cxx = find_cxx()[0]
+    env = dict(os.environ)
+    env["PATH"] = str(Path(cxx).parent) + os.pathsep + env.get("PATH", "")
+    cmd = [
+        cxx, "-std=c++23", *RELEASE, *arch_flags(cxx), "-ffp-contract=off", "-fno-rtti", *WARNINGS, "-c", str(CPP), "-o", os.devnull,
+    ]
+    r = subprocess.run(cmd, capture_output=True, text=True, check=False, env=env)
+    if r.returncode != 0:
+        sys.exit("C++ warnings:\n" + r.stderr[-6000:])
+    print("native core: no warning")
+
+def build_native(dest: Path, checked: bool = False, asan: bool = False):
     name = (
         "fastcore.dll"
         if sys.platform == "win32"
@@ -200,16 +225,19 @@ def build_native(dest: Path, checked: bool = False):
     hardening = ["-fstack-protector-strong", "-D_FORTIFY_SOURCE=2"]
     if sys.platform == "win32":
         hardening += ["-static", "-Wl,--dynamicbase", "-Wl,--nxcompat", "-Wl,--high-entropy-va"]
+        if asan:
+            # the library of ASan is a dll of its own, and it replaces what _FORTIFY_SOURCE would check
+            hardening = []
     elif sys.platform != "darwin":
         hardening += ["-Wl,-z,relro", "-Wl,-z,now", "-Wl,-z,noexecstack"]
     strip = ["-Wl,-dead_strip"] if sys.platform == "darwin" else ["-s", "-Wl,--gc-sections"]
-    if checked:
+    if checked or asan:
         strip = []
-    cxx = find_cxx()
+    cxx = [str(CLANG64)] if asan else find_cxx()
     cmd = [
         *cxx,
         "-std=c++23",
-        *(CHECKED if checked else RELEASE),
+        *(ASAN if asan else CHECKED if checked else RELEASE),
         *arch_flags(cxx[0]),
         *hardening,
         "-shared",
@@ -238,6 +266,34 @@ def build_native(dest: Path, checked: bool = False):
         f"native core: {out.relative_to(ROOT) if out.is_relative_to(ROOT) else out} ({out.stat().st_size // 1024} KB)"
     )
     return out
+
+# attention -> bug = ASan loaded by a Python already started stopped it at once, over memory taken before it came:
+# this Python has it from its first instruction
+def build_asan():
+    if not CLANG64.is_file():
+        sys.exit("no clang with ASan: install MSYS2 clang64 (clang, compiler-rt), or set BB_CLANG")
+    folder, python = ROOT / "build" / "asan", Path(sys.base_prefix)
+    shutil.rmtree(folder, ignore_errors=True)
+    shutil.copytree(ROOT, folder, ignore=shutil.ignore_patterns("build", "dist", "__pycache__"))
+    build_native(folder / "djapp", asan=True)
+    host = folder / "asan_python.c"
+    host.write_text("#include <Python.h>\nint wmain(int n, wchar_t** a) { return Py_Main(n, a); }\n", encoding="utf-8")
+    dll = python / f"python{sys.version_info.major}{sys.version_info.minor}.dll"
+    env = dict(os.environ)
+    env["PATH"] = str(CLANG64.parent) + os.pathsep + env.get("PATH", "")
+    cmd = [
+        str(CLANG64.with_name("clang.exe")), "-municode", "-fsanitize=address", f"-I{python / 'include'}", str(host),
+        "-o", str(folder / "asan_python.exe"), str(dll),
+    ]
+    r = subprocess.run(cmd, capture_output=True, text=True, check=False, env=env)
+    if r.returncode != 0:
+        sys.exit("ASan python failed:\n" + r.stderr[-3000:])
+    for lib in ("libclang_rt.asan_dynamic-x86_64.dll", "libc++.dll"):
+        shutil.copy2(CLANG64.parent / lib, folder)
+        shutil.copy2(CLANG64.parent / lib, folder / "djapp")
+    for lib in (dll, python / "python3.dll", *python.glob("vcruntime140*.dll")):
+        shutil.copy2(lib, folder)
+    print(f"to run it: PYTHONHOME={python} ASAN_OPTIONS=detect_leaks=0 {folder / 'asan_python.exe'}")
 
 def compile_one(src: Path, cc: str):
     from Cython.Compiler import Options
@@ -272,9 +328,13 @@ def compile_one(src: Path, cc: str):
 
 def main() -> int:
     if "--check" in sys.argv:
+        warn_native()
         folder = ROOT / "build" / "check"
         folder.mkdir(parents=True, exist_ok=True)
         build_native(folder, checked=True)
+        return 0
+    if "--asan" in sys.argv:
+        build_asan()
         return 0
     if "--native" in sys.argv:
         if not CPP.is_file():

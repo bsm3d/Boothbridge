@@ -171,7 +171,10 @@ Out pqtz(double bpm, double duration, double anchor) {
     uint32_t count = 0;
     if (bpm > 0 && duration != 0) {
         double step = 60000.0 / bpm;
-        long long back = (long long)std::floor(anchor / step);
+        // a place no count of beats can hold is refused, as a time that does not fit
+        double beats = std::floor(anchor / step);
+        if (!(std::fabs(beats) < 1e15)) throw Failure();
+        long long back = (long long)beats;
         double first = anchor - double(back) * step;
         if (tempo > 0xFFFF) throw Failure();
         for (long long i = 0; first + double(i) * step < duration * 1000; i++) {
