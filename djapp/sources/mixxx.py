@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.2
+# Version du fichier : 1.5.3
 # Fonction du fichier : Reader for the Mixxx library database (mixxxdb.sqlite): tracks, cue points and playlists.
 
 from __future__ import annotations

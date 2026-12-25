@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.2
+# Version du fichier : 1.5.3
 # Fonction du fichier : Regression tests for the export review: refused Mixxx keeps its checksums, relative folders, formula safety.
 
 # fixes of the review of the seven writers added with the formats of the second round: a

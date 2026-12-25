@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.2
+# Version du fichier : 1.5.3
 # Fonction du fichier : Checks by reading the source that lambdas given to signals and menus accept the arguments Qt passes.
 
 import ast

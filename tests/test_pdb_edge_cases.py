@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.2
+# Version du fichier : 1.5.3
 # Fonction du fichier : Checks export.pdb writing and reading on edge cases, with consistency checks between tracks, nodes and cues.
 
 import unittest

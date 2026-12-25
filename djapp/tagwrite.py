@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.2
+# Version du fichier : 1.5.3
 # Fonction du fichier : Writes metadata to audio files: validates the values, keeps other tags and audio, then replaces the file atomically.
 
 from __future__ import annotations

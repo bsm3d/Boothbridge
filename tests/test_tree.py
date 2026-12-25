@@ -1,8 +1,9 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.2
+# Version du fichier : 1.5.3
 # Fonction du fichier : Checks the shipped source tree for denied file names and the rules for text files.
 
+import fnmatch
 import importlib.util
 import os
 import subprocess
@@ -25,6 +26,24 @@ SKIP_DIRS = {"__pycache__", ".git", ".ruff_cache", ".pytest_cache", "dist", "bui
 SKIP_FILES = {"boothbridge.log", "boothbridge.json"}
 
 
+# attention -> bug = a tree without git was read whole: the files its .gitignore keeps out were counted as shipped
+def kept_out(rel: str) -> bool:
+    parts, out = rel.split("/"), False
+    for line in (ROOT / ".gitignore").read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        rule = line.lstrip("!").strip("/")
+        if "/" in rule:
+            hit = fnmatch.fnmatch(rel, rule) or rel.startswith(rule + "/")
+        else:
+            # a rule that ends with a slash is for folders only
+            hit = any(fnmatch.fnmatch(p, rule) for p in (parts[:-1] if line.endswith("/") else parts))
+        if hit:
+            out = not line.startswith("!")
+    return out
+
+
 def shipped() -> list[Path]:
     # the files git would take: tracked or new, not the ones .gitignore keeps out
     try:
@@ -32,7 +51,7 @@ def shipped() -> list[Path]:
                               capture_output=True, text=True, check=True, timeout=60)
         files = [ROOT / line for line in done.stdout.splitlines() if line]
     except (OSError, subprocess.SubprocessError):
-        files = list(ROOT.rglob("*"))
+        files = [p for p in ROOT.rglob("*") if not kept_out(p.relative_to(ROOT).as_posix())]
     return sorted(p for p in files if p.is_file() and not any(s in SKIP_DIRS for s in p.relative_to(ROOT).parts)
                   and p.name not in SKIP_FILES)
 
@@ -47,7 +66,8 @@ def text_files():
 class TreeTests(unittest.TestCase):
     def test_no_denied_name_and_no_long_dash_in_any_file(self):
         for path, text in text_files():
-            low = text.lower()
+            # the address of the program itself is public
+            low = text.lower().replace("github.com/" + "bsm3d/boothbridge", "")
             with self.subTest(path=str(path.relative_to(ROOT))):
                 if path.relative_to(ROOT).parts[0] != "tests":
                     for word in DENIED:

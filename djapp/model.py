@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.2
+# Version du fichier : 1.5.3
 # Fonction du fichier : Collection model shared by every source and export: tracks, cues, playlist nodes, and the units of each field.
 
 # units are fixed here once, so parsers convert on the way in and exporters on the way

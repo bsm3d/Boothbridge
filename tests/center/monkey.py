@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.2
+# Version du fichier : 1.5.3
 # Fonction du fichier : Seeded random driver that clicks, types and opens windows in the real application, recording each step for replay.
 
 # A seeded random driver on the real windows: each step picks a window, a widget and an action, and is recorded so the run can be replayed and shrunk.

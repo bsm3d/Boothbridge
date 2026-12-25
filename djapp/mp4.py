@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.2
+# Version du fichier : 1.5.3
 # Fonction du fichier : Reads an MP4 or M4A file: its atoms, sound track, length, tags and cover, for the tag, timing and check modules.
 
 # An MP4 file is a tree of atoms: a size, a four letter name, then data or other atoms. All that is read here sits in

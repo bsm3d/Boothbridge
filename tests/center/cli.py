@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.2
+# Version du fichier : 1.5.3
 # Fonction du fichier : Headless command line of the test center for monkey, memory and random runs, with exit codes for pass, fail and broken.
 
 """Headless command line of the test center (the GUI starts these same commands in a child process).

@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.2
+# Version du fichier : 1.5.3
 # Fonction du fichier : Checks File > Open a CDJ USB key on keys the program wrote: allowed folders, read warnings and Cancel.
 
 import contextlib

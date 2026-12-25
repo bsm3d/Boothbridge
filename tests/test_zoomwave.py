@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.2
+# Version du fichier : 1.5.3
 # Fonction du fichier : Checks the zoomed beat grid waveform: beat and bar marks drawn on the track, run offscreen.
 
 import os

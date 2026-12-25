@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.2
+# Version du fichier : 1.5.3
 # Fonction du fichier : Local regression gate that runs Ruff, compileall and the test suite on the djapp package.
 
 # fail-fast local regression gate: python check.py

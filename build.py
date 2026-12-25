@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.2
+# Version du fichier : 1.5.3
 # Fonction du fichier : Packaging script that builds the portable Boothbridge folder with PyInstaller, its zip and the installer.
 
 # python build.py [--no-zip] [--installer]   the installer needs Inno Setup (BB_ISCC, or the usual folders)

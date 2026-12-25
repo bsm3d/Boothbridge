@@ -1,7 +1,7 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.2
-# Fonction du fichier : Runs the collector of reference cycles of Python on the interface thread only.
+# Version du fichier : 1.5.3
+# Fonction du fichier : Keeps Python out of the threads of Qt: collector of cycles on the interface thread only, players that stop without it.
 
 import gc
 
@@ -51,3 +51,16 @@ def start() -> Sweep:
     if ONE is None or not isValid(ONE):
         ONE = Sweep(QApplication.instance())
     return ONE
+
+# ------------------------------------------------------------
+def nothing(*_):
+    pass
+
+# attention -> bug = the first stop of a player could freeze the program for good. The audio thread of Qt undid its connections
+# to the player and its output, and asked Python whether disconnectNotify was overridden: it waited for the lock of Python with
+# a mutex of Qt in hand, and the interface thread held that lock and wanted that mutex. PySide asks once per object and keeps
+# the answer: one connection undone here, before anything plays, and the audio thread has nothing left to ask
+def prime(*objects):
+    for o in objects:
+        o.objectNameChanged.connect(nothing)
+        o.objectNameChanged.disconnect(nothing)

@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.2
+# Version du fichier : 1.5.3
 # Fonction du fichier : Writes a standalone Mixxx library database (schema 39) with tracks, cues and playlists, never touching a Mixxx profile.
 
 # Never touches a Mixxx profile: it writes its own database in the export folder and refuses a folder that already holds one.

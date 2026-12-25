@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.2
+# Version du fichier : 1.5.3
 # Fonction du fichier : Checks that files rekordbox writes next to export.pdb are named in the key summary and left alone.
 
 # files rekordbox writes next to export.pdb (exportExt.pdb, exportLibrary.db): the summary of a

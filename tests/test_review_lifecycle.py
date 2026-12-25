@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.2
+# Version du fichier : 1.5.3
 # Fonction du fichier : Lifecycle regression tests from review: event disposal and jobs starting and finishing, with mocks.
 
 import os

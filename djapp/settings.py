@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.2
+# Version du fichier : 1.5.3
 # Fonction du fichier : User settings stored as JSON in the data folder, with the data folder lookup, cache location and migration.
 
 from __future__ import annotations

@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.2
+# Version du fichier : 1.5.3
 # Fonction du fichier : Reads artwork, comments and stream information from audio files that the collection does not provide.
 
 # artwork and DJ objects read from ID3v2, FLAC and MP4 containers.

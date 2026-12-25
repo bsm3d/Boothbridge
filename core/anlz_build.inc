@@ -1,6 +1,6 @@
 // Boothbridge
 // © Benoit Saint-Moulin - 2026
-// Version du fichier : 1.5.2
+// Version du fichier : 1.5.3
 // Fonction du fichier : Native C++ builders for the ANLZ cue sections and the two analysis files, included after anlz.inc.
 
 // Boothbridge : native core, ANLZ cue sections and the two files

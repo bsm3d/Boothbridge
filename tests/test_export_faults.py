@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.2
+# Version du fichier : 1.5.3
 # Fonction du fichier : Checks that an export cut off at any write leaves a readable key with no half-written or stray files.
 
 # After a failed or cancelled export the database is the old one or the new one, never half of each, and it can always be read.

@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.2
+# Version du fichier : 1.5.3
 # Fonction du fichier : Helpers that fill and read the export format combo box, keeping each format's internal name as data.
 
 from __future__ import annotations

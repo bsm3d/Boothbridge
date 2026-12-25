@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.2
+# Version du fichier : 1.5.3
 # Fonction du fichier : Source detection and loading shared by every reader: size limits, folder walks and relocation of moved music.
 
 from __future__ import annotations

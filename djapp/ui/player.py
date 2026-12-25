@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.2
+# Version du fichier : 1.5.3
 # Fonction du fichier : Qt preview player with two decks for the crossfade, waveform display and cue pads.
 
 from __future__ import annotations
@@ -31,6 +31,7 @@ from ..i18n import tr
 from ..model import CUE, LOOP, LOOP_BEATS, Cue, Track
 from . import cuehistory, theme
 from .metronome import Metronome, MetronomeControls
+from .sweep import prime
 from .waveform import Loader
 from .zoomwave import (  # re-exported  # noqa: F401
     ZoomControls,
@@ -56,6 +57,7 @@ class Engine(QObject):
         self.decks = []
         for _ in range(2):
             pl, out = QMediaPlayer(self), QAudioOutput(self)
+            prime(pl, out)
             pl.setAudioOutput(out)
             self.decks.append((pl, out))
         self.volume = 0.7

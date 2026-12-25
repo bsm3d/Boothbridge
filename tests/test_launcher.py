@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.2
+# Version du fichier : 1.5.3
 # Fonction du fichier : Checks that the launcher, run in a worker process, exits quietly when its parent is gone.
 
 # the launcher in a worker process: when the parent is gone Windows refuses the worker the handles it

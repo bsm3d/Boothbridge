@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.2
+# Version du fichier : 1.5.3
 # Fonction du fichier : Independent tag library used only by the tag tests to read back what the program's own tag code wrote.
 
 # The independent witness of the tag tests: a tag library that the program neither uses nor ships.

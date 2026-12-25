@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.2
+# Version du fichier : 1.5.3
 # Fonction du fichier : Checks that tag writing only changes the values the user edited and leaves the other tags as they are.
 
 # writing tags only changes what the user changed: a full date, a track total or a key written

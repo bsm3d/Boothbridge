@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.2
+# Version du fichier : 1.5.3
 # Fonction du fichier : Lists the interface texts that lack a translation in the language catalogs.
 
 # Texts that are not plain strings (a variable, an f-string) cannot be translated and are reported
