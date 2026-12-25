@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.3
+# Version du fichier : 1.5.4
 # Fonction du fichier : Reader for Denon Engine DJ libraries (m.db), opened read-only, with tracks, playlists and performance data blobs.
 
 # Reads Engine Library/Database2/m.db, opened read only (Denon documents it for third-party tools). Engine Prime 1.x libraries (m.db and p.db) are not read.

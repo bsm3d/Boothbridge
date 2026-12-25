@@ -67,7 +67,7 @@ Only the rekordbox XML is an official interface meant for other programs, and no
 | Boothbridge project | read, write | Own JSON format (`sources/project.py`) |
 | CDJ USB key (`export.pdb`, ANLZ files) | read, write | No official specification. Observed on keys exported by rekordbox, compared with public research and tried on a player |
 
-The writers that were built from documentation and never opened in the program they are meant for carry a "(beta)" mention in the format list: VirtualDJ, Mixxx, iTunes XML, PLS and XSPF (`settings.BETA_EXPORTS`).
+The writers that were built from documentation and never opened in the program they are meant for carry a "(beta)" mention in the format list: iTunes XML, PLS and XSPF (`settings.BETA_EXPORTS`).
 
 The Traktor NML, rekordbox XML and CDJ key writers are the ones checked against real files of the other program. The readers were tested on real libraries of Traktor, rekordbox, VirtualDJ, Engine DJ and Mixxx.
 

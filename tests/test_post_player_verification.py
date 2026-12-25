@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.3
+# Version du fichier : 1.5.4
 # Fonction du fichier : Checks the verification of files a player changed, using temporary files modified after the fact.
 
 import os

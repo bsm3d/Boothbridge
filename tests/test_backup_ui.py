@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.3
+# Version du fichier : 1.5.4
 # Fonction du fichier : Checks the backup window UI: playlist duration counts and the backup and restore dialogs.
 
 import os

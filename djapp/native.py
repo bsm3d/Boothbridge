@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.3
+# Version du fichier : 1.5.4
 # Fonction du fichier : Loader for the native fastcore library, which writes export.pdb and the ANLZ files and computes the waveform bands and tempo histograms.
 
 # The program does not run without the library: there is no second version of what it does. From the sources it is built with

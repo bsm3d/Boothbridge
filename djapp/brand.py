@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.3
+# Version du fichier : 1.5.4
 # Fonction du fichier : Single source for the program name, version, author, website and the names of its files.
 
 # The name of the program lives here and nowhere else in the code. A new name is a new value of APP_NAME,
@@ -8,7 +8,7 @@
 
 APP_NAME = "Boothbridge"
 APP_SLUG = APP_NAME.lower()
-VERSION = "1.5.3"
+VERSION = "1.5.4"
 AUTHOR = "Benoit (BSM) Saint-Moulin"
 WEBSITE = "www.benoitsaintmoulin.com"
 SITE = ""  # the address of the program's own site, when it has one

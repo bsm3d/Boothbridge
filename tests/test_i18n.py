@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.3
+# Version du fichier : 1.5.4
 # Fonction du fichier : Checks the translation mechanics: English and French, English as the source, and how the language is chosen.
 
 import os
@@ -174,12 +174,14 @@ class LabelsFollowTheLanguageTests(unittest.TestCase):
         for code in i18n.LANGUAGES:
             with self.subTest(language=code):
                 i18n.set_language(code)
-                label = settings.export_label("Mixxx")
-                self.assertTrue(label.startswith("Mixxx "))
-                self.assertEqual(settings.export_name(label), "Mixxx")
+                label = settings.export_label("XSPF")
+                self.assertTrue(label.startswith("XSPF "))
+                self.assertEqual(settings.export_name(label), "XSPF")
                 self.assertEqual(settings.export_label("M3U"), "M3U")
         i18n.set_language("en")
-        self.assertEqual(settings.export_label("Mixxx"), "Mixxx (beta)")
+        self.assertEqual(settings.export_label("XSPF"), "XSPF (beta)")
+        for fmt in ("VirtualDJ", "Mixxx"):
+            self.assertEqual(settings.export_label(fmt), fmt)
 
     def test_the_id_tag_button_is_not_cut_in_any_language(self):
         from PySide6.QtWidgets import QApplication

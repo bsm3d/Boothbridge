@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.3
+# Version du fichier : 1.5.4
 # Fonction du fichier : Registry of the export writers by format name, plus the entry points to read and merge the CDJ key contents.
 
 from __future__ import annotations

@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.3
+# Version du fichier : 1.5.4
 # Fonction du fichier : Qt cue timeline dialog for one track, where cues can be edited, moved and deleted, and the beat grid detected or set.
 
 from __future__ import annotations

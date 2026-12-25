@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.3
+# Version du fichier : 1.5.4
 # Fonction du fichier : User settings stored as JSON in the data folder, with the data folder lookup, cache location and migration.
 
 from __future__ import annotations
@@ -36,18 +36,19 @@ EXPORTS = (
 )
 
 # the formats written from the documentation and never opened in the program they are meant for
-BETA_EXPORTS = ("VirtualDJ", "Mixxx", "iTunes XML", "PLS", "XSPF")
+BETA_EXPORTS = ("iTunes XML", "PLS", "XSPF")
 
 def export_label(fmt: str) -> str:
     return f"{fmt} {tr('(beta)')}" if fmt in BETA_EXPORTS else fmt
 
-# the name of a format typed in any case, with or without its beta label, "" when unknown
+# the name of a format typed in any case, with or without a beta label, "" when unknown. A format that left the beta
+# keeps its old label understood: it may be in a script or in saved settings
 def export_name(text) -> str:
     if not isinstance(text, str):
         return ""
     s = text.strip().casefold()
     for fmt in EXPORTS:
-        if s == fmt.casefold() or (fmt in BETA_EXPORTS and s.startswith(fmt.casefold() + " ")):
+        if s == fmt.casefold() or s.startswith(fmt.casefold() + " ("):
             return fmt
     return ""
 

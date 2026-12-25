@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.3
+# Version du fichier : 1.5.4
 # Fonction du fichier : Renders the logo files and the program icon from the SVG branding sources, using Qt and Pillow.
 
 # Logo files are drawn from branding/*.svg: the program icon (djapp/ui/res) is rewritten, the other sizes go to OUTDIR

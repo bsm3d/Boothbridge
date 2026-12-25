@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.3
+# Version du fichier : 1.5.4
 # Fonction du fichier : Bounded subprocess probes that decode audio and simulate native crashes, kept away from the test runner process.
 
 import ctypes

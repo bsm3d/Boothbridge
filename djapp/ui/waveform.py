@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.3
+# Version du fichier : 1.5.4
 # Fonction du fichier : Waveform overview for the player and the timeline: background computation, a disk cache and a memory cache.
 
 from __future__ import annotations

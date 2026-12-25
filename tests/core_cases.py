@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.3
+# Version du fichier : 1.5.4
 # Fonction du fichier : Fixed inputs for the native core, whose outputs are compared with the SHA-256 recorded in core_prints.json.
 
 # The prints were taken on 2026-12-21 from the Python writers, before they left the program: the core must keep giving those bytes.

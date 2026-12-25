@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.3
+# Version du fichier : 1.5.4
 # Fonction du fichier : Reader for the Traktor collection.nml file, with a size limit and tolerant XML text cleaning.
 
 from __future__ import annotations

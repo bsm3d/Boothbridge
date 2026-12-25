@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.3
+# Version du fichier : 1.5.4
 # Fonction du fichier : Records paths, sizes and SHA-256 sums of every file an export writes, and verifies them by reading the drive back.
 
 # paths, sizes, modification times and SHA-256 of every file an export writes.

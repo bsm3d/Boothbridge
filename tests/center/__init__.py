@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.3
+# Version du fichier : 1.5.4
 # Fonction du fichier : Helpers of the test center: timestamps, run folders, version information and saved run records.
 
 from __future__ import annotations
