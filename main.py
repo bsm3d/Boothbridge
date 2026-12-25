@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.1
+# Version du fichier : 1.5.2
 # Fonction du fichier : Launcher for the program: checks the processor and the compiled files, then starts the application through djapp.app.
 
 import sys

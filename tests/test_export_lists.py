@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.1
+# Version du fichier : 1.5.2
 # Fonction du fichier : Checks CSV, JSON, PLS and XSPF exports: they parse back, hostile text survives and copied audio matches.
 
 # CSV, JSON, PLS and XSPF exports: every file parses back, hostile text survives, a

@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.1
+# Version du fichier : 1.5.2
 # Fonction du fichier : Checks the backup panel of the window: its buttons, status text and the jobs it starts.
 
 import os

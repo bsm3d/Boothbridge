@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.1
+# Version du fichier : 1.5.2
 # Fonction du fichier : Checks the metronome audio output format and its click timing, with Qt audio mocked.
 
 import os

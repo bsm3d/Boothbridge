@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.1
+# Version du fichier : 1.5.2
 # Fonction du fichier : Checks the library scan, including recursive reading of music folders with real temporary audio files.
 
 import os

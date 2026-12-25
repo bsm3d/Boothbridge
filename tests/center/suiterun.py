@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.1
+# Version du fichier : 1.5.2
 # Fonction du fichier : Runs unittest modules or test ids and prints one machine-readable result line per test.
 
 # runs unittest modules or test ids like `python -m unittest -v`, and adds one machine readable

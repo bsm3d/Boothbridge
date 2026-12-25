@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.1
+# Version du fichier : 1.5.2
 # Fonction du fichier : Checks the translation mechanics: English and French, English as the source, and how the language is chosen.
 
 import os
@@ -197,8 +197,10 @@ class LabelsFollowTheLanguageTests(unittest.TestCase):
             with self.subTest(language=code):
                 i18n.set_language(code)
                 window = PlaylistWindow(Node("playlist", "P", tracks=[Track(title="t")]), engine, loader, {})
-                button = window.table.itemWidget(window.table.topLevelItem(0), C_TAG)
-                self.assertGreaterEqual(window.table.columnWidth(C_TAG), button.sizeHint().width())
+                self.assertGreaterEqual(
+                    window.table.columnWidth(C_TAG), window.tag_button.size().width()
+                )
+                self.assertEqual(window.tag_button.proto.text(), i18n.tr("ID Tag"))
                 window.close()
 
     def test_no_text_talks_about_a_lock_or_a_key_of_licence(self):

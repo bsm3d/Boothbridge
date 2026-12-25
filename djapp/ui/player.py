@@ -1,10 +1,11 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.1
+# Version du fichier : 1.5.2
 # Fonction du fichier : Qt preview player with two decks for the crossfade, waveform display and cue pads.
 
 from __future__ import annotations
 
+import logging
 import os
 
 from PySide6.QtCore import QObject, Qt, QTimer, QUrl, Signal, Slot
@@ -40,6 +41,8 @@ from .zoomwave import (  # re-exported  # noqa: F401
     paint_wave,
     quantize_to_beat,
 )
+
+log = logging.getLogger(__name__)
 
 # ---- audio
 
@@ -237,6 +240,7 @@ class Player(QFrame):
         self.fading = 0.0
         # Cue position when this track is not playing.
         self.mark = 0.0
+        self.refused = ""  # the path the player said it cannot play
 
         self.setStyleSheet("QFrame { background: #12121c; }")
         self.setAcceptDrops(True)
@@ -339,6 +343,9 @@ class Player(QFrame):
     def load(self, t: Track, path: str):
         self.engine.loop = None
         self.track, self.path, self.mark = t, path, 0.0
+        if self.here():
+            self.engine.timing_track = t
+        self.refused = ""
         self.title.setText(f"{t.artist}  -  {t.title}" if t.artist else t.title)
         self.refresh_meta()
         self.metronome_controls.refresh()
@@ -393,36 +400,42 @@ class Player(QFrame):
 
     # ---- transport
 
+    # attention -> bug = a track whose file was not found has an empty path, and an idle engine has one too: the
+    # two matched, the needle went back to 0 at each tick and a cue was set at 0:00
+    def here(self) -> bool:
+        return bool(self.path) and self.engine.path == self.path
+
     # ------------------------------------------------------------
     # the playing position, or the needle where the user put it
     def position(self) -> float:
         return (
             float(self.engine.a.position())
-            if self.engine.path == self.path
+            if self.here()
             else self.mark
         )
 
     # moves the needle, without playing when the track is not the one playing
     def seek(self, ms: float):
         self.mark = max(0.0, ms)
-        if self.engine.path == self.path:
+        if self.here():
             self.engine.seek(ms)
         self.view.set_pos(self.mark)
 
     def play(self):
         if not self.track:
             return
-        if self.engine.path == self.path:
+        if self.here():
             self.engine.timing_track = self.track
             if not self.engine.playing:
                 self.engine.toggle()
-        else:
-            self.engine.play(self.path, self.track)
+        elif self.engine.play(self.path, self.track):
             if self.mark > 0:
                 self.engine.seek(self.mark)
+        else:
+            self.title.setText(tr("File not found: {path}", path=self.path))
 
     def toggle(self):
-        if self.engine.path == self.path and self.engine.playing:
+        if self.here() and self.engine.playing:
             self.engine.toggle()
         else:
             self.play()
@@ -438,11 +451,23 @@ class Player(QFrame):
         self.view.snap_to_beat = self.engine.snap_to_beat
         if self.loop is not self._shown_loop:
             self.refresh_pads()
-        on = self.engine.playing and self.engine.path == self.path
+        on = self.engine.playing and self.here()
         self.btn.setText("⏸" if on else "▶")
-        if self.engine.path != self.path:
+        if not self.here():
             self.time.setText(f"{clock(self.mark)} / {clock(self.view.dur)}")
             return
+        # attention -> bug = a file the player cannot read (damaged, a format it does not know)
+        # stayed there without a word, the play button doing nothing
+        if (
+            self.engine.a.mediaStatus() == QMediaPlayer.InvalidMedia
+            and self.refused != self.path
+        ):
+            self.refused = self.path
+            why = self.engine.a.errorString() or tr("the file cannot be read")
+            log.warning("cannot play %s: %s", self.path, why)
+            self.title.setText(
+                tr("Cannot play {name}: {why}", name=os.path.basename(self.path), why=why)
+            )
         pos = self.engine.a.position()
         # the length the player reads wins over the one of the tags, which can be wrong (a VBR
         # MP3 without its header): the waveform, the needle and the time left follow the audio

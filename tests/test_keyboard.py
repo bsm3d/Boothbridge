@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.1
+# Version du fichier : 1.5.2
 # Fonction du fichier : Checks keyboard shortcuts and key handling of the window and its widgets, run offscreen.
 
 import os
@@ -203,9 +203,10 @@ class KeyboardTests(unittest.TestCase):
 
     def test_row_buttons_stay_out_of_the_tab_chain_but_are_named(self):
         item = self.window.table.topLevelItem(0)
-        button = self.window.table.itemWidget(item, C_TAG)
-        self.assertEqual(button.focusPolicy(), Qt.NoFocus)
-        self.assertIn("One", button.accessibleName())
+        # painted buttons: nothing of a row can take the focus, the row says its name
+        self.assertIsNone(self.window.table.itemWidget(item, C_TAG))
+        self.assertEqual(self.window.tag_button.proto.focusPolicy(), Qt.NoFocus)
+        self.assertIn("One", item.data(C_TAG, Qt.AccessibleTextRole))
         self.assertTrue(self.window.table.accessibleName())
         self.assertTrue(self.window.search.accessibleName())
 

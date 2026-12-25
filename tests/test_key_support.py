@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.1
+# Version du fichier : 1.5.2
 # Fonction du fichier : Shared helpers for the key tests: synthetic WAV libraries, seeded models and comparison with key output.
 
 import contextlib

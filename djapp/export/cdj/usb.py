@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.1
+# Version du fichier : 1.5.2
 # Fonction du fichier : Drives a full export to a USB key for CDJ players: audio copy, analysis files, artwork, export.pdb and checksums, in order.
 
 # Order matters: audio first, analysis and pictures next, export.pdb last.

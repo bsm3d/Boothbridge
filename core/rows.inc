@@ -1,6 +1,6 @@
 // Boothbridge
 // © Benoit Saint-Moulin - 2026
-// Version du fichier : 1.5.1
+// Version du fichier : 1.5.2
 // Fonction du fichier : Native C++ builder for export.pdb table rows, with UTF-8 to UTF-16 conversion, included by fastcore.cpp.
 
 // Boothbridge : native core, export.pdb rows (what pdbwrite.py builds)

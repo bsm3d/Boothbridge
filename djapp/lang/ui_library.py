@@ -1,10 +1,12 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.1
+# Version du fichier : 1.5.2
 # Fonction du fichier : Translations for the music library, duplicate scan and CDJ key menus.
 
 CATALOG = {
     "fr": {
+        "Cannot play {name}: {why}": "Impossible de lire {name} : {why}",
+        "the file cannot be read": "le fichier est illisible",
         "Cancel scan": "Annuler l'analyse",
         "Cannot preview: {path}": "Écoute impossible : {path}",
         "Choose a music folder in Preferences > Library, then Refresh.": "Choisissez un dossier de musique dans Préférences > Bibliothèque, puis actualisez.",

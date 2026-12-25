@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.1
+# Version du fichier : 1.5.2
 # Fonction du fichier : Qt dialog that formats a USB key as FAT32, with a confirmation for large drives and a progress bar.
 
 from __future__ import annotations

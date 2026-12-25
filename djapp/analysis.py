@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.1
+# Version du fichier : 1.5.2
 # Fonction du fichier : Decodes audio and gives the three-band waveform overviews of a track, computed by the native core.
 
 # Traktor already did the musical analysis (bpm, grid, key, cues): only the waveforms need the audio.

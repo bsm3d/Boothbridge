@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.1
+# Version du fichier : 1.5.2
 # Fonction du fichier : Entry point of the test center, which opens its window or runs the same sessions headless.
 
 # Sans argument, ouvre la fenêtre. Avec --monkey, --memory ou --random, la même séance tourne sans fenêtre (voir tests/center/cli.py).

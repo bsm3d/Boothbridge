@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.1
+# Version du fichier : 1.5.2
 # Fonction du fichier : rekordbox XML export, written to be imported through File then Import in rekordbox.
 
 from __future__ import annotations

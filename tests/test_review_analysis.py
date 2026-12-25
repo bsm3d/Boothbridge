@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.1
+# Version du fichier : 1.5.2
 # Fonction du fichier : Regression tests from the review of the analysis and the tags: sample rate of a file the collection gives no rate for, integer tempo checked on the track, unreadable sub-folder in the audio check, FLAC behind an ID3 tag.
 
 import os

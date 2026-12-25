@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.1
+# Version du fichier : 1.5.2
 # Fonction du fichier : Reader for rekordbox XML (DJ_PLAYLISTS) collections: tracks, cues, colours and the playlist tree.
 
 from __future__ import annotations

@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.1
+# Version du fichier : 1.5.2
 # Fonction du fichier : Qt dialog that edits a track's metadata in the project first, and writes the source audio file only on confirmation.
 
 from __future__ import annotations

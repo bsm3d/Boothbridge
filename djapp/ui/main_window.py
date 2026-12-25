@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.1
+# Version du fichier : 1.5.2
 # Fonction du fichier : Main window of the program with its menus, playlist tree, export and CDJ key actions, and drag and drop of sources.
 
 from __future__ import annotations
@@ -902,6 +902,9 @@ class MainWindow(QMainWindow):
             )
             return False
         self.project = path
+        # attention -> bug = after a Save the next start still opened the collection the project came from, without
+        # the work that was just saved
+        self.src.setText(path)
         self.set_dirty(False)
         self.status.setText(tr("Project saved: {path}", path=path))
         log.info("Project saved: %s", path)

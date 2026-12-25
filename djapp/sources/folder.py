@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.1
+# Version du fichier : 1.5.2
 # Fonction du fichier : Reads a folder of music as it is, turning audio folders into playlists with tags as the metadata.
 
 # audio folders become playlists; parent folders keep their hierarchy.

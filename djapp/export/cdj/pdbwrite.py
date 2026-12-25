@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.1
+# Version du fichier : 1.5.2
 # Fonction du fichier : Hands the tracks, the playlist tree and the play history to the native core, which writes export.pdb.
 
 # The row layouts are in core/rows.inc, from a byte level study of rekordbox 6 exports and the crate-digger notes.

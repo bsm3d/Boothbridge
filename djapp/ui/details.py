@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.1
+# Version du fichier : 1.5.2
 # Fonction du fichier : Qt playlist details window with the player, a sortable track list, drag reorder and track properties.
 
 from __future__ import annotations
@@ -10,8 +10,8 @@ import os
 import subprocess
 from dataclasses import fields
 
-from PySide6.QtCore import QEvent, QItemSelectionModel, Qt, QTimer, QUrl, Signal
-from PySide6.QtGui import QColor, QDesktopServices, QDrag, QKeySequence, QShortcut
+from PySide6.QtCore import QEvent, QItemSelectionModel, QRect, Qt, QTimer, QUrl, Signal
+from PySide6.QtGui import QColor, QCursor, QDesktopServices, QDrag, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QApplication,
@@ -22,6 +22,10 @@ from PySide6.QtWidgets import (
     QMenu,
     QMessageBox,
     QPushButton,
+    QStyle,
+    QStyledItemDelegate,
+    QStyleOptionViewItem,
+    QToolTip,
     QTreeWidget,
     QTreeWidgetItem,
     QVBoxLayout,
@@ -81,6 +85,97 @@ def columns() -> list[str]:
 
 WIDTHS = [28, 36, 190, 260, 60, 60, 55, 40, 60, 90, 200, 62, 70, 76]
 C_PLAY, C_NUM, C_CUES, C_ALSO, C_ENERGY, C_TAG = 0, 1, 9, 11, 12, 13
+
+# ------------------------------------------------------------
+# The ID Tag button of every row is painted: one hidden button gives its three pictures (at rest, under the mouse, pressed) and its size.
+# attention -> bug = one real button per row: 3000 tracks made 3000 widgets and 150,000 events per fill, two seconds each time the list was shown or sorted
+class TagButton(QStyledItemDelegate):
+    pressed = Signal(object)  # the track of the row
+
+    def __init__(self, table):
+        super().__init__(table)
+        self.table = table
+        self.proto = QPushButton(tr("ID Tag"), table.viewport())
+        self.proto.setFocusPolicy(Qt.NoFocus)
+        self.proto.hide()
+        self.shots: dict[str, object] = {}
+        self.down = None  # the track whose button is held
+
+    def size(self):
+        return self.proto.sizeHint()
+
+    # the rows stay as tall as the button
+    def sizeHint(self, _option, _index):
+        return self.size()
+
+    def shot(self, state: str):
+        if state not in self.shots:
+            self.proto.resize(self.size())
+            self.proto.setAttribute(Qt.WA_UnderMouse, state == "over")
+            self.proto.setDown(state == "down")
+            self.shots[state] = self.proto.grab()
+            self.proto.setDown(False)
+            self.proto.setAttribute(Qt.WA_UnderMouse, False)
+        return self.shots[state]
+
+    # the button inside its cell: its own size, in the middle of the height
+    def button_rect(self, cell: QRect) -> QRect:
+        size = self.size()
+        w, h = min(size.width(), cell.width()), min(size.height(), cell.height())
+        return QRect(cell.left(), cell.top() + (cell.height() - h) // 2, w, h)
+
+    def paint(self, p, option, index):
+        # the cell as the list paints an empty one (selection, alternate rows), then the button
+        cell = QStyleOptionViewItem(option)
+        self.initStyleOption(cell, index)
+        cell.text = ""
+        self.table.style().drawControl(QStyle.CE_ItemViewItem, cell, p, self.table)
+        rect = self.button_rect(option.rect)
+        track = index.siblingAtColumn(0).data(Qt.UserRole)
+        state = "rest"
+        if track is not None and track is self.down:
+            state = "down"
+        elif rect.contains(self.table.viewport().mapFromGlobal(QCursor.pos())):
+            state = "over"
+        p.save()
+        p.setClipRect(option.rect)
+        p.drawPixmap(rect, self.shot(state))
+        p.restore()
+
+    def editorEvent(self, event, _model, option, index):
+        kind = event.type()
+        if kind not in (QEvent.MouseButtonPress, QEvent.MouseButtonRelease):
+            return False
+        if event.button() != Qt.LeftButton:
+            return False
+        track = index.siblingAtColumn(0).data(Qt.UserRole)
+        inside = self.button_rect(option.rect).contains(event.position().toPoint())
+        if kind == QEvent.MouseButtonPress:
+            self.down = track if inside else None
+            self.table.viewport().update(option.rect)
+            return False
+        held, self.down = self.down, None
+        self.table.viewport().update(option.rect)
+        if inside and track is not None and held is track:
+            self.pressed.emit(track)
+            return True
+        return False
+
+    def helpEvent(self, event, view, option, index):
+        track = index.siblingAtColumn(0).data(Qt.UserRole)
+        if event.type() == QEvent.ToolTip and track is not None:
+            QToolTip.showText(
+                event.globalPos(),
+                tr(
+                    "Edit ID tag metadata for {artist} - {title} (Ctrl+I)",
+                    artist=track.artist,
+                    title=track.title,
+                ),
+                view,
+            )
+            return True
+        return super().helpEvent(event, view, option, index)
+
 HISTORY = 200  # undo steps kept per playlist window
 SEEK_MS = 5000  # Ctrl+Left / Ctrl+Right
 
@@ -332,8 +427,11 @@ class PlaylistWindow(QWidget):
         for i, w in enumerate(WIDTHS):
             self.table.setColumnWidth(i, w)
         # the button is longer in some languages (Etiqueta ID) and would be cut
-        tag_width = QPushButton(tr("ID Tag")).sizeHint().width()
-        self.table.setColumnWidth(C_TAG, max(WIDTHS[C_TAG], tag_width))
+        self.tag_button = TagButton(self.table)
+        self.tag_button.pressed.connect(lambda track=None, *_: self.edit_tags(track))
+        self.table.setItemDelegateForColumn(C_TAG, self.tag_button)
+        self.table.setMouseTracking(True)  # the button under the mouse lights up
+        self.table.setColumnWidth(C_TAG, max(WIDTHS[C_TAG], self.tag_button.size().width()))
         self.table.setRootIsDecorated(False)
         self.table.setAlternatingRowColors(True)
         self.table.setDragDropMode(QAbstractItemView.DragDrop)
@@ -625,6 +723,7 @@ class PlaylistWindow(QWidget):
         fmt = self.key_btn.text()
         items, sel = [], None
         red, colors = QColor(theme.RED), {}
+        tag_name = tr("ID Tag: {artist} - {title}")
         for place, t in self.placed():
             elsewhere = self.also_in(t)
             it = QTreeWidgetItem(
@@ -659,28 +758,12 @@ class PlaylistWindow(QWidget):
                     it.setForeground(c, red)
                 it.setToolTip(3, tr("Missing: {path}", path=t.path))
             it.setText(C_PLAY, "⏸" if self.playing(t) else "▶")
+            # the button of the row is painted (TagButton): this is what a screen reader says
+            it.setData(C_TAG, Qt.AccessibleTextRole, tag_name.format(artist=t.artist, title=t.title))
             items.append(it)
             if t is cur:
                 sel = it
         self.table.addTopLevelItems(items)
-        for it in items:
-            t = it.data(0, Qt.UserRole)
-            edit_tag = QPushButton(tr("ID Tag"), self.table)
-            edit_tag.setToolTip(
-                tr(
-                    "Edit ID tag metadata for {artist} - {title} (Ctrl+I)",
-                    artist=t.artist,
-                    title=t.title,
-                )
-            )
-            edit_tag.setAccessibleName(
-                tr("ID Tag: {artist} - {title}", artist=t.artist, title=t.title)
-            )
-            edit_tag.setFocusPolicy(Qt.NoFocus)  # Keep row navigation on the table.
-            edit_tag.clicked.connect(
-                lambda _checked=False, *_, track=t: self.edit_tags(track)
-            )
-            self.table.setItemWidget(it, C_TAG, edit_tag)
         if sel is not None:
             self.table.setCurrentItem(sel)
         self.table.setUpdatesEnabled(True)
@@ -1343,7 +1426,8 @@ class PlaylistWindow(QWidget):
             _, t, before, after = entry
             for name, value in (after if redo else before).items():
                 setattr(t, name, value)
-            self.metadata_changed(t)
+            # attention -> bug = only this window showed the undo, the other windows of the same track kept the old tags
+            self.engine.metadata_changed.emit(t)
             return True
         t = entry[1]
         if not (cuehistory.redo if redo else cuehistory.undo)(t):

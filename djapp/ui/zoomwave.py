@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.1
+# Version du fichier : 1.5.2
 # Fonction du fichier : Zoomable waveform widget shared by the player and the cue editor, with cues, minute marks and a scrub bar.
 
 # shared by the player and the Cue Editor, detail loaded on demand. A click on the wave only

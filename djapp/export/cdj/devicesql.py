@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.1
+# Version du fichier : 1.5.2
 # Fonction du fichier : Pieces of the export.pdb container (DeviceSQL): the sizes of a page and of its row index, and the layout of a whole file by the native core.
 
 # Container of export.pdb: 4096 byte pages. Players depend on three rules: each table owns an index page (flags 0x64) then its data pages,

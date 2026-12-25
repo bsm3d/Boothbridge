@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.1
+# Version du fichier : 1.5.2
 # Fonction du fichier : Checks the playlist details panel of the window, run offscreen against copied track data.
 
 import copy
@@ -31,6 +31,27 @@ from PySide6.QtWidgets import QApplication, QLabel, QMessageBox, QPushButton
 
 
 # ------------------------------------------------------------
+# a press and a release of the mouse on the painted ID Tag button of a row
+def click_tag(window, item, inside=True, release_inside=True):
+    from PySide6.QtCore import QPointF, QRect
+    from PySide6.QtGui import QMouseEvent
+    from PySide6.QtWidgets import QStyleOptionViewItem
+
+    index = window.table.indexFromItem(item, C_TAG)
+    option = QStyleOptionViewItem()
+    option.rect = QRect(400, 40, 120, 48)
+    spot = window.tag_button.button_rect(option.rect).center()
+    away = option.rect.bottomRight()
+    for kind, at in (
+        (QEvent.MouseButtonPress, spot if inside else away),
+        (QEvent.MouseButtonRelease, spot if release_inside else away),
+    ):
+        event = QMouseEvent(
+            kind, QPointF(at), QPointF(at), Qt.LeftButton, Qt.LeftButton, Qt.NoModifier
+        )
+        window.tag_button.editorEvent(event, window.table.model(), option, index)
+
+
 class PlaylistDetailsTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -53,14 +74,38 @@ class PlaylistDetailsTests(unittest.TestCase):
     def test_last_column_has_id_tag_button_per_track(self):
         self.assertEqual(COLS[-1], "ID Tag")
         item = self.window.table.topLevelItem(0)
-        button = self.window.table.itemWidget(item, C_TAG)
-        self.assertIsInstance(button, QPushButton)
-        self.assertEqual(button.text(), "ID Tag")
+        # the button is painted by one delegate, no widget per row
+        button = self.window.tag_button
+        self.assertIs(self.window.table.itemDelegateForColumn(C_TAG), button)
+        self.assertIsNone(self.window.table.itemWidget(item, C_TAG))
+        self.assertEqual(button.proto.text(), "ID Tag")
+        self.assertFalse(button.shot("rest").isNull())
+        self.assertEqual(button.shot("rest").size(), button.shot("down").size())
 
         with patch.object(self.window, "edit_tags") as edit_tags:
-            button.click()
+            click_tag(self.window, item)
 
         edit_tags.assert_called_once_with(self.track)
+
+    def test_the_id_tag_button_needs_a_press_and_a_release_on_it(self):
+        item = self.window.table.topLevelItem(0)
+        with patch.object(self.window, "edit_tags") as edit_tags:
+            click_tag(self.window, item, inside=False)
+            click_tag(self.window, item, release_inside=False)
+            edit_tags.assert_not_called()
+            self.assertIsNone(self.window.tag_button.down)
+
+    def test_a_long_playlist_makes_no_widget_per_row(self):
+        self.node.tracks = [Track(title=f"t{i}", artist="a") for i in range(400)]
+        self.window.fill()
+        self.assertEqual(self.window.table.topLevelItemCount(), 400)
+        self.assertEqual(
+            self.window.table.viewport().findChildren(QPushButton),
+            [self.window.tag_button.proto],
+        )
+        self.assertTrue(self.window.tag_button.proto.isHidden())
+        item = self.window.table.topLevelItem(399)
+        self.assertIn("t399", item.data(C_TAG, Qt.AccessibleTextRole))
 
     def test_footer_duration_matches_tree_and_selected_total_without_truncation(self):
         self.node.tracks = [Track(duration=6700.6), Track(duration=6700.6)]

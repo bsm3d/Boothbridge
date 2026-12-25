@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.1
+# Version du fichier : 1.5.2
 # Fonction du fichier : Waveform overview for the player and the timeline: background computation, a disk cache and a memory cache.
 
 from __future__ import annotations
@@ -84,12 +84,12 @@ def write_cache(path, raw: bytes):
             os.unlink(tmp)
 
 # ------------------------------------------------------------
-def compute(path: str) -> Wave:
+def compute(path: str, cancel=None) -> Wave:
     import numpy as np
 
     from ..analysis import Audio
 
-    b = Audio(path).at(COLS)
+    b = Audio(path, cancel=cancel).at(COLS)
     wave = list(zip(b.low.tolist(), b.mid.tolist(), b.high.tolist(), strict=True))
     if b.low.any() or b.mid.any() or b.high.any():
         f = cache_file(path)
@@ -122,12 +122,12 @@ def load_hi(path: str):
     return arr
 
 # ------------------------------------------------------------
-def compute_hi(path: str):
+def compute_hi(path: str, cancel=None):
     import numpy as np
 
     from ..analysis import Audio
 
-    a = Audio(path, detail=HI_PER_SEC)
+    a = Audio(path, detail=HI_PER_SEC, cancel=cancel)
     b = a.at(max(COLS, round(a.seconds * HI_PER_SEC)))
     arr = np.stack([b.low, b.mid, b.high], axis=1).astype(np.float32)
     if arr.any():
@@ -142,11 +142,19 @@ class _HiThread(QThread):
     def __init__(self, path: str):
         super().__init__()
         self.path = path
+        self.halt = False
 
     def run(self):
+        from ..analysis import Cancelled
+
         try:
             h = load_hi(self.path)
-            self.ready.emit(self.path, h if h is not None else compute_hi(self.path))
+            self.ready.emit(
+                self.path,
+                h if h is not None else compute_hi(self.path, lambda: self.halt),
+            )
+        except Cancelled:
+            return
         except Exception:
             log.warning(
                 "cannot load detailed waveform for %s", self.path, exc_info=True
@@ -162,11 +170,15 @@ class _Thread(QThread):
         self.halt = False
 
     def run(self):
+        from ..analysis import Cancelled
+
         for p in self.paths:
             if self.halt:
                 return
             try:
-                self.ready.emit(p, load(p) or compute(p))
+                self.ready.emit(p, load(p) or compute(p, lambda: self.halt))
+            except Cancelled:
+                return
             except Exception:
                 log.warning("cannot load waveform for %s", p, exc_info=True)
                 self.ready.emit(p, None)
@@ -182,6 +194,8 @@ class Loader(QObject):
         self.queue: list[str] = []
         self.th: _Thread | None = None
         self.mem: OrderedDict[str, Wave] = OrderedDict()
+        # attention -> bug = a file that cannot be decoded was decoded again at each opening of a playlist
+        self.failed: set[str] = set()
         # the files that gave nothing (not read, or silent), with what each looked like then
         self.flat: dict[str, tuple | None] = {}
         self.hi: OrderedDict = OrderedDict()
@@ -201,12 +215,15 @@ class Loader(QObject):
         if path in self.flat and self.flat[path] != stamp(path):
             del self.flat[path]
             self.mem.pop(path, None)
+            self.failed.discard(path)
 
     def get(self, path: str) -> Wave | None:
         self.retry(path)
         if path in self.mem:
             self.mem.move_to_end(path)
             return self.mem[path]
+        if path in self.failed:
+            return None
         if self.th is not None and path in self.th.paths:
             return None
         w = load(path)
@@ -265,7 +282,8 @@ class Loader(QObject):
     # warm the disk cache for the first tracks; decode the rest on selection
     def prefetch(self, paths: list[str]):
         for p in paths[:AHEAD]:
-            if p in self.mem or p in self.queue:
+            self.retry(p)
+            if p in self.mem or p in self.queue or p in self.failed or (self.th is not None and p in self.th.paths):
                 continue
             try:
                 cached = cache_file(p).exists()
@@ -287,6 +305,8 @@ class Loader(QObject):
     def got(self, path: str, wave):
         if wave:
             self.keep(path, wave)
+        else:
+            self.failed.add(path)
         if wave and any(max(c) > 0 for c in wave):
             self.flat.pop(path, None)
         else:
@@ -298,13 +318,16 @@ class Loader(QObject):
         self.th = None
         self.pump()
 
+    # the decode of a running thread is given up at its next block, so this returns at once
+    # attention -> bug = quitting froze the window up to 5 s while a long file was decoded, then refused to quit
     def stop(self, ms: int = 5000) -> bool:
         self.queue.clear()
         self.hi_queue.clear()
         deadline = monotonic() + max(0, ms) / 1000
         stopped = True
-        if self.th is not None:
-            self.th.halt = True
+        for thread in (self.th, self.hi_th):
+            if thread is not None:
+                thread.halt = True
         for thread in (self.th, self.hi_th):
             if thread is not None:
                 remaining = max(0, int((deadline - monotonic()) * 1000))

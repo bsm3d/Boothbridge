@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.1
+# Version du fichier : 1.5.2
 # Fonction du fichier : Checks the iTunes library reader on synthetic XML, including playlists, folders and rejected unsafe input.
 
 import tempfile

@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.1
+# Version du fichier : 1.5.2
 # Fonction du fichier : Checks backup and restore of the analysis cache, with the file dialogs and message boxes replaced.
 
 # back up and restore of the analysis cache: the module without Qt, then the buttons of the
