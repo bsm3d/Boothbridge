@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.4
+# Version du fichier : 1.5.5
 # Fonction du fichier : Reader for iTunes and Music Library.xml exports: tracks by id and playlists, with binary libraries never opened.
 
 # File > Library > Export Library writes a property list in XML: Tracks, a dictionary of tracks by id, and

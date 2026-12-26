@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.4
+# Version du fichier : 1.5.5
 # Fonction du fichier : M3U8 playlist export, one file per playlist with folders kept as folders.
 
 from __future__ import annotations

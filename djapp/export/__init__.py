@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.4
+# Version du fichier : 1.5.5
 # Fonction du fichier : Registry of the export writers by format name, plus the entry points to read and merge the CDJ key contents.
 
 from __future__ import annotations
@@ -9,6 +9,7 @@ import importlib
 import os
 import sys
 
+from .. import names
 from ..model import Node
 from . import manifest
 from .files import NoRoom, Report
@@ -62,9 +63,13 @@ def merge_names(nodes: list[Node], summary) -> list[str]:
 # Checksums are taken of everything written, after the export. With verify_copy the whole export is read back from the drive and compared to them.
 # cfg key_mode "keep" (default of the settings) merges the new playlists into those on the key, "replace" (also a config without key_mode) rewrites the whole database.
 # A key whose database cannot be read is refused in keep mode with a ValueError, before anything is written.
+# The lists a program makes for itself (* in Traktor, Favorites) never go: nothing else to export is a ValueError too.
 def run(
     fmt: str, nodes: list[Node], out: str, cfg: dict, progress=None, cancel=None
 ) -> Report:
+    nodes, skipped = names.exportable(nodes)
+    if skipped and not nodes:
+        raise ValueError(tr("{names} cannot be exported", names=", ".join(skipped)))
     # a relative folder would leave relative audio paths in the lists that carry them
     out = os.path.abspath(out)
     if sys.platform == "win32":
@@ -128,6 +133,7 @@ def run(
         # refused before anything was written: the checksums of the export that is there go back
         man.restore()
         raise
+    rep.skipped = skipped
     return seal(rep, man, out, cfg, progress, cancel)
 
 # ------------------------------------------------------------

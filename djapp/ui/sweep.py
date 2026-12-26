@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.4
+# Version du fichier : 1.5.5
 # Fonction du fichier : Keeps Python out of the threads of Qt: collector of cycles on the interface thread only, players that stop without it.
 
 import gc

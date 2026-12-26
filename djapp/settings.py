@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.4
+# Version du fichier : 1.5.5
 # Fonction du fichier : User settings stored as JSON in the data folder, with the data folder lookup, cache location and migration.
 
 from __future__ import annotations
@@ -70,6 +70,7 @@ DEFAULTS = {
     # CDJ/USB: "keep" the playlists already on the key, or "replace" them all
     "key_mode": "keep",
     "key_ask": True,  # ask which one when the key already has a database
+    "names_kept": [],  # playlist names a key does not take that the user chose to keep
     "key_format": "Open Key",
     "anlz_processes": 0,  # 0 = auto, up to 8
     "player_settings": "",  # CDJ/USB: player switches chosen here, "11:1,23:0" (position:on), empty = leave them

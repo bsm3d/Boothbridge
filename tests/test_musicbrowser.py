@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.4
+# Version du fichier : 1.5.5
 # Fonction du fichier : Checks the music browser: its tree, copied data and actions, run offscreen with temporary folders.
 
 import copy

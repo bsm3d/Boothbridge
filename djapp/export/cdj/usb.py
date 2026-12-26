@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.4
+# Version du fichier : 1.5.5
 # Fonction du fichier : Drives a full export to a USB key for CDJ players: audio copy, analysis files, artwork, export.pdb and checksums, in order.
 
 # Order matters: audio first, analysis and pictures next, export.pdb last.
@@ -10,17 +10,19 @@ from __future__ import annotations
 
 import hashlib
 import io
+import itertools
 import logging
 import os
 import re
 import struct
 import threading
 from concurrent.futures import ProcessPoolExecutor, as_completed
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from ... import tags
 from ...model import FADE_IN, FADE_OUT, Node, Track, empty_folders, playlists, prune, unique_tracks
 from ...mp3time import lead_seconds, to_decks
+from ...names import tidy
 from ...settings import cache_dir
 from ...sources import key
 from ..files import (
@@ -327,7 +329,7 @@ def _decode_picture(raw: bytes, audio_path: str):
 
 # ------------------------------------------------------------
 # one pair per distinct image. Numbered after the highest in use when merging into a
-# key, from 1 otherwise. Returns the number of pairs made.
+# key, else with the numbers free on it. Returns the number of pairs made.
 def write_artwork(
     items: list[pdbwrite.Item],
     root: str,
@@ -340,8 +342,13 @@ def write_artwork(
         log.info("Pillow missing, no artwork")
         return 0
     folder = art_folder(root)
-    on_key = sorted(art_numbers(root)) if merging else [0]
-    highest = max([it.art for it in items] + on_key, default=0)
+    # attention -> bug = a key replaced was numbered from 1 again, over its old pictures: when the export failed after that
+    # (key pulled out, full), the old database stayed and showed the covers of other tracks
+    on_key = art_numbers(root)
+    if merging:
+        free = itertools.count(max([it.art for it in items] + sorted(on_key), default=0) + 1)
+    else:
+        free = (n for n in itertools.count(1) if n not in on_key)
     number_by_digest: dict[str, int] = {}
     for it in items:
         if it.art:
@@ -356,7 +363,7 @@ def write_artwork(
         picture = _decode_picture(raw, it.track.path)
         if picture is None:
             continue
-        number = highest + len(number_by_digest) + 1
+        number = next(free)
         for side, name in (
             (THUMB_SIZE, f"a{number}.jpg"),
             (MEDIUM_SIZE, f"a{number}_m.jpg"),
@@ -794,6 +801,10 @@ def export(
     allow_empty: bool = False,
 ) -> Report:
     report = Report(path=root)
+    # those of the key too: a playlist written before its name was corrected is still found and replaced
+    nodes = tidy(nodes, report.renamed)
+    if old is not None:
+        old = replace(old, nodes=tidy(old.nodes))
     run = _Run(
         nodes,
         root,

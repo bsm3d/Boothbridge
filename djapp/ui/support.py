@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.4
+# Version du fichier : 1.5.5
 # Fonction du fichier : Opens the project support link from the Help menu and shows the one-time thank you message after a good export.
 
 from __future__ import annotations

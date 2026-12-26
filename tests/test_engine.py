@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.4
+# Version du fichier : 1.5.5
 # Fonction du fichier : Checks the Engine library reader and writer against synthetic databases, track data and compressed blobs.
 
 import hashlib

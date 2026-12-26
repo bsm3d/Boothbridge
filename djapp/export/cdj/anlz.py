@@ -1,12 +1,14 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.4
+# Version du fichier : 1.5.5
 # Fonction du fichier : Prepares the ANLZ0000.DAT and .EXT analysis files of a CDJ export: folder, waveforms and cue colours, handed to the native core that writes them.
 
 # The sections are written by core/anlz.inc and core/anlz_build.inc, from rekordbox exports checked against the track content.
 # Left out on purpose: PQT2, PSSI and .2EX (newest players only).
 
 from __future__ import annotations
+
+import struct
 
 from ... import native
 from ...analysis import Audio
@@ -32,8 +34,9 @@ FOLDER_COUNT = 200003
 
 def _folder_hash(usb_path: str) -> int:
     acc = 0
-    for ch in usb_path:
-        unit = ord(ch) & 0xFFFF
+    raw = usb_path.encode("utf-16-le", "surrogatepass")
+    # attention -> bug = an emoji in a file name counted for one unit, it is two: the folder was not the one looked for
+    for (unit,) in struct.iter_unpack("<H", raw):
         acc = ((acc * 0x5BC9 + unit) * 0x93B5 + unit) & 0xFFFFFFFF
     return acc
 

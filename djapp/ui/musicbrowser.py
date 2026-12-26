@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.4
+# Version du fichier : 1.5.5
 # Fonction du fichier : Floating read-only library window: track model with filtering and duplicate marking, drag to playlists.
 
 # floating, read-only library: preview a track, copy file URLs to a playlist

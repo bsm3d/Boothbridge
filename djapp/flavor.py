@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.4
+# Version du fichier : 1.5.5
 # Fonction du fichier : Defaults and extension points: play mode, extra settings, command line options and catalogs.
 
 from __future__ import annotations

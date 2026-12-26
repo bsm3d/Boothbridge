@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.4
+# Version du fichier : 1.5.5
 # Fonction du fichier : Qt playlist details window with the player, a sortable track list, drag reorder and track properties.
 
 from __future__ import annotations
@@ -623,6 +623,8 @@ class PlaylistWindow(QWidget):
         if not moved:
             return
         self.change_tracks(tracks)
+        # attention -> bug = the other copy of a track listed twice was selected with the one that moved: Del then took both
+        self.table.clearSelection()
         first = None
         for i in range(self.table.topLevelItemCount()):
             it = self.table.topLevelItem(i)
@@ -716,7 +718,8 @@ class PlaylistWindow(QWidget):
 
     # ----------------------------------------------------
     def fill(self):
-        cur = self.current()
+        cur, row = self.current(), self.table.currentItem()
+        at = row.data(0, PLACE) if row is not None else 0
         self.index_others()
         self.table.setUpdatesEnabled(False)
         self.table.clear()
@@ -761,7 +764,8 @@ class PlaylistWindow(QWidget):
             # the button of the row is painted (TagButton): this is what a screen reader says
             it.setData(C_TAG, Qt.AccessibleTextRole, tag_name.format(artist=t.artist, title=t.title))
             items.append(it)
-            if t is cur:
+            # attention -> bug = with a track listed twice the last copy became the current row, whichever was picked
+            if t is cur and (sel is None or abs(place - at) < abs(sel.data(0, PLACE) - at)):
                 sel = it
         self.table.addTopLevelItems(items)
         if sel is not None:
@@ -961,6 +965,7 @@ class PlaylistWindow(QWidget):
         # never cut what is playing, only follow the selection while stopped
         if t is not None and not self.engine.playing:
             self.player.load(t, self.resolve(t))
+            self.player.place = it.data(0, PLACE)
         self.player.tracks = self.node.tracks
 
     def clicked(self, it, col):
@@ -1473,6 +1478,10 @@ class PlaylistWindow(QWidget):
         else:
             self.player.load(t, p)
             self.player.tracks = self.node.tracks
+            # a track listed twice: the list goes on after the copy that was picked, not after the first one
+            row = self.table.currentItem()
+            if row is not None and row.data(0, Qt.UserRole) is t:
+                self.player.place = row.data(0, PLACE)
             self.player.play()
         self.refresh_rows()
 

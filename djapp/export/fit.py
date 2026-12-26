@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.4
+# Version du fichier : 1.5.5
 # Fonction du fichier : Clamps a track's values (text lengths, ratings, colours) into ranges the export writers can store, without changing the original.
 
 # A damaged collection can hand the model a rating of -1, a colour of 99, a 70 000

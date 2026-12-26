@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.4
+# Version du fichier : 1.5.5
 # Fonction du fichier : Reads the playlists already on a CDJ key and merges new ones into them, backing up export.pdb first.
 
 # A fresh export.pdb would wipe the playlists already on a key, so an export reads the key first and merges into it.
@@ -12,10 +12,11 @@ from __future__ import annotations
 import os
 import threading
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from ...model import Node, Track, playlists
+from ...names import exportable, level, tidy
 from ...sources import check_size, key
 from ..manifest import Cancelled, write_atomic
 from . import pdbread
@@ -47,6 +48,8 @@ class KeySummary:
     readable: bool = True
     error: str = ""
     others: list[str] = field(default_factory=list)
+    # names as an export would write them, in the same order
+    plain: list[str] = field(default_factory=list)
 
 # --------------------------------------------------
 # path, size, mtime: stat only, enough to know if an earlier summary is still valid
@@ -100,6 +103,22 @@ def _flatten_outline(placed) -> tuple[int, list[str]]:
             display_names.append(SEP.join([*enclosing, node.name]))
     return folder_count, display_names
 
+# the outline with the names an export gives, see names.tidy
+def _tidy_outline(placed) -> list[tuple[object, int]]:
+    groups: dict[int, list[int]] = {}
+    above: list[int] = []
+    for i, (node, depth) in enumerate(placed):
+        del above[depth:]
+        groups.setdefault(above[-1] if above else -1, []).append(i)
+        if node.folder:
+            above.append(i)
+    out = list(placed)
+    for members in groups.values():
+        found = level([(placed[i][0].name, bool(placed[i][0].folder)) for i in members])
+        for i, name in zip(members, found, strict=True):
+            out[i] = (replace(placed[i][0], name=name), placed[i][1])
+    return out
+
 # ------------------------------------------------------------
 # None without a database. An unreadable one does not raise: readable=False and the
 # reason in error. Cheap on purpose, only tracks and the playlist tree are decoded.
@@ -125,6 +144,7 @@ def key_summary(out: str, cancel: threading.Event | None = None) -> KeySummary |
         track_rows,
         display_names,
         others=foreign_files(db_path),
+        plain=_flatten_outline(_tidy_outline(placed))[1],
     )
 
 # ------------------------------------------------------------
@@ -253,8 +273,8 @@ def merge(
 # which playlists on the key an export would replace, from the summary alone (no second read of the key). Same rule as merge.
 def merge_names(nodes: list[Node], summary: KeySummary) -> list[str]:
     by_folded: dict[str, list[str]] = {}
-    for name in summary.names:
-        by_folded.setdefault(name.casefold(), []).append(name)
+    for name, plain in zip(summary.names, summary.plain, strict=True):
+        by_folded.setdefault(plain.casefold(), []).append(name)
     replaced: list[str] = []
 
     def visit(level: list[Node], path: list[str]):
@@ -266,5 +286,5 @@ def merge_names(nodes: list[Node], summary: KeySummary) -> list[str]:
             if candidates:
                 replaced.append(candidates.pop(0))
 
-    visit(nodes, [])
+    visit(tidy(exportable(nodes)[0]), [])
     return replaced

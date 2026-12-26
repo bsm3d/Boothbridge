@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.4
+# Version du fichier : 1.5.5
 # Fonction du fichier : Reads a CDJ USB key back into playlists, tracks, beat grids and cues from its export.pdb and ANLZ files.
 
 # the inverse of the CDJ export: the playlist tree of PIONEER/rekordbox/export.pdb, every track
@@ -15,7 +15,7 @@ import re
 from dataclasses import dataclass, field
 
 from .. import keys
-from ..model import CUE, HISTORY, LOOP, Cue, Node, Track, unique_tracks
+from ..model import CUE, HISTORY, LOOP, Cue, Node, Track, playlists
 from ..mp3time import to_audio
 from . import Progress, check_size, relocator
 from ..i18n import tr
@@ -369,7 +369,8 @@ def load(
             "tracks of the database that are in no playlist, not loaded: %d",
             unlisted,
         )
-    # the key holds rekordbox positions. The merge reads through read() and keeps them
-    for t in unique_tracks(nodes):
+    # the key holds rekordbox positions. The merge reads through read() and keeps them. Every track is moved, not one by
+    # file: a database can list the same file twice
+    for t in {id(t): t for p in playlists(nodes) for t in p.tracks}.values():
         to_audio(t)
     return nodes

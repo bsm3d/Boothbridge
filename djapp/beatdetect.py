@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.4
+# Version du fichier : 1.5.5
 # Fonction du fichier : Detects tempo and first beat of tracks without a beat grid, by autocorrelation of the onset curve.
 
 #
@@ -624,13 +624,17 @@ def detect(y, rate: int) -> BeatResult:
     phase = pivot(phase, period, whole, len(flux))
     period = whole
     phase = on_kick(bands[0], sharp, period, phase, step)
-    first = first_audible_beat(flux, period, phase)
+    first = (first_audible_beat(flux, period, phase) * step + origin) * 1000
+    # attention -> bug = a file cut just after a beat had its first beat put at 0: the whole grid up to 40 ms beside the
+    # kicks. A beat before the audio moves to the next bar, the grid stays the same (one hop or so is only the measure)
+    if first < -5:
+        first += 4 * period * step * 1000
     seconds = len(y) / rate
     parts = 3 if seconds >= LONG_TRACK else 2 if seconds >= MEDIUM_TRACK else 1
     spread, prominence = consistency(flux, period, parts)
     return BeatResult(
         bpm=round(60 / (period * step), 4),
-        first_beat_ms=max(0.0, round((first * step + origin) * 1000, 3)),
+        first_beat_ms=max(0.0, round(first, 3)),
         confidence=round(confidence_of(spread, prominence, lead), 3),
         steady=drift_share(sharp, period, phase, step) < DRIFT_SHARE,
     )

@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.4
+# Version du fichier : 1.5.5
 # Fonction du fichier : Qt dialogs for options, collection check, log, usage and about, plus the key and player settings choices.
 
 from __future__ import annotations
@@ -53,7 +53,7 @@ from ..model import Node, Track, playlists
 from ..settings import exports
 from ..settings import cache_dir
 from ..export.cdj import reference
-from ..sources import COLLECTION_AUDIO_EXT, index_folder
+from ..sources import COLLECTION_AUDIO_EXT, index_folder, settle
 from . import formatbox, theme
 from .worker import Job
 
@@ -977,6 +977,7 @@ class CheckCollection(QDialog):
                 hits = [pick] if ok else []
             if hits:
                 t.path = os.path.normpath(hits[0])
+                settle(t)
                 done += 1
             else:
                 skipped += 1
@@ -1013,6 +1014,7 @@ class CheckCollection(QDialog):
         )
         if f:
             t.path = os.path.normpath(f)
+            settle(t)
             self.check()
             self.relocated.emit()
 
@@ -1177,7 +1179,10 @@ USAGE = (
 <p>Right click on a track: <b>Show in Explorer</b>, <b>Detect BPM</b> (reliable results replace BPM and first beat, a single doubtful one asks, default No, Ctrl+Z undoes), <b>Show Cue Editor</b>, <b>Insert into</b> (adds the tracks to the end of another loaded playlist, no duplicate, same track object on both sides, one Undo step on the target).</p>
 <p><b>Detect grids</b> analyses the selected tracks, or the tracks without a grid, after a confirmation. Only reliable results are applied (a clear pulse and the same tempo in every part). Cancel detection applies nothing, one Ctrl+Z undoes a whole batch. It assumes a constant tempo: check the result on the waveform and with the metronome.</p>
 """
-    + """<h3>Music browser</h3>
+    + """<h3>Names of playlists and folders</h3>
+<p>Accents, other alphabets and symbols such as &amp; or + are kept. <code>&lt; &gt; : " / \\ | ? *</code>, emoji, invisible characters and names over 255 characters are refused when you type them. When a collection you open holds such names, or the same name twice in one folder, a window lists them with a new name for each. <b>Rename</b> changes them in the program only, not in your collection file. <b>Keep the names</b> leaves them and does not ask again: they are then corrected on a CDJ key only, and the end of the export says so.</p>
+<p>Playlists whose name starts with * (such as *Preparation of Traktor) and a playlist called Favorites, Favourites or Favoris are not exported, in any format.</p>
+<h3>Music browser</h3>
 <p>Set the folder in <b>Options &gt; Preferences &gt; Library</b>, then <b>View &gt; Music browser</b> (Ctrl+M). Separate window, position remembered. Click or Enter or Space to preview (one preview at a time), Ctrl+F filters. Drag selected tracks into an open playlist (audio does not move, one Undo step). <b>Refresh</b> (Ctrl+R) rescans, <b>Scan duplicates</b> finds exact copies by size and SHA-256, <b>Duplicates only</b> filters them, <b>Cancel scan</b> stops. Nothing is deleted. This folder is not the Music folder used to find missing tracks.</p>
 <h3>Cues, grid and waveform</h3>
 <p>Click or drag on the wave to move the needle without playing. Ctrl+wheel zooms, the strip under the wave scrubs, a white line marks every minute. A to H set a hot cue at the needle (again: play from it), Shift+A to H deletes it. Pads: click jumps or sets, Ctrl+click deletes, right click gives a 1, 2, 4 or 8 beat loop. In the Cue Editor Del deletes the cue, a double click on the wave adds one, <b>Add 4-beat loop</b> adds a loop. Drag the letter or triangle of a cue to move it, Shift snaps to the grid, Esc puts it back.</p>

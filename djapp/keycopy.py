@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.4
+# Version du fichier : 1.5.5
 # Fonction du fichier : Duplicates a USB key onto another one, file by file, and reads the copy back to compare it.
 
 import contextlib
@@ -19,11 +19,12 @@ from .sources import COLLECTION_AUDIO_EXT
 
 log = logging.getLogger(__name__)
 
-# what the systems write for themselves on a key, of no use on the copy
+# what the systems write for themselves on a key, of no use on the copy: folders at its root, and files anywhere
 SYSTEM = frozenset((
     "system volume information", "$recycle.bin", "recycler", "found.000", ".trashes", ".spotlight-v100",
-    ".fseventsd", ".temporaryitems", ".documentrevisions-v100", ".ds_store", "thumbs.db", "desktop.ini", "lost+found",
+    ".fseventsd", ".temporaryitems", ".documentrevisions-v100", "lost+found",
 ))
+JUNK = frozenset((".ds_store", "thumbs.db", "desktop.ini"))
 # where the players and Boothbridge keep what belongs to a key: the only places an exact copy deletes from
 KEY_FOLDERS = ("contents", "pioneer")
 DATABASE = "pioneer/rekordbox/export.pdb"
@@ -126,9 +127,13 @@ def keys(progress=None, cancel=None) -> list[Key]:
     return found
 
 # --------------------------------------------------------------
-def ours(name: str) -> bool:
+# attention -> bug = the folders of the system were left out at any depth: the songs of an artist named Recycler were not
+# on the copy, and the copy was said to be good
+def ours(name: str, rel: str, folder: bool) -> bool:
     low = name.lower()
-    return low not in SYSTEM and not low.startswith("._") and not low.endswith(".part")
+    if folder:
+        return bool(rel) or low not in SYSTEM
+    return low not in JUNK and not low.startswith("._") and not low.endswith(".part")
 
 # --------------------------------------------------------------
 # every file of a key as path -> size. A folder that cannot be read is an error: a copy without it would look complete
@@ -140,7 +145,7 @@ def scan(root: str, cancel=None) -> dict[str, int]:
             raise Cancelled()
         with os.scandir(folder) as entries:
             for e in sorted(entries, key=lambda e: e.name.lower()):
-                if not ours(e.name) or e.is_symlink() or e.is_junction():
+                if e.is_symlink() or e.is_junction() or not ours(e.name, rel, e.is_dir()):
                     continue
                 if e.is_dir():
                     walk(e.path, f"{rel}{e.name}/")
@@ -343,7 +348,13 @@ def run(p: Plan, verify: bool = True, progress=None, cancel=None) -> Result:
     if first:
         if os.path.isfile(database):
             os.remove(database)
-            if DATABASE not in (r.lower() for r in p.todo):
+            # attention -> bug = a source without a database: the old one was deleted a second time with the others, and a
+            # copy that was right was said to be wrong
+            old = [r for r in p.extra if r.lower() == DATABASE]
+            if old:
+                p.extra = [r for r in p.extra if r not in old]
+                res.deleted += 1
+            elif DATABASE not in (r.lower() for r in p.todo):
                 p.todo = sorted([*p.todo, *(r for r in p.files if r.lower() == DATABASE)], key=rank)
                 res.same -= 1
         delete_extra(p, res)

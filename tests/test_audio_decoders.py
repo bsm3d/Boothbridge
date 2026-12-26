@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.4
+# Version du fichier : 1.5.5
 # Fonction du fichier : Checks the audio decoders for each format, read only access, and the librosa fallback when a decoder fails.
 
 import os

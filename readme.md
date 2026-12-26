@@ -14,9 +14,11 @@ Writes: rekordbox XML, M3U8, Traktor NML, VirtualDJ lists, Mixxx, iTunes XML, CS
 
 **K-Copy** makes a second CDJ key from the first, in the same program that wrote it. It checks the format of both keys, copies only what changed since the last time, then reads every file back from the key and compares it with the source. A file that is not identical is named. The two grids that fill up are a nod to the disk copiers of the Amiga.
 
+Playlist and folder names that a CDJ key cannot take are listed when a collection opens, and corrected on the key.
+
 It also has a playlist and cue editor, beat grid detection, an ID tag editor, an audio check and a music browser. The interface is in English and French. It runs on Windows (installer and portable build), and from source on macOS and Linux.
 
-Version 1.5.4. Boothbridge is free for personal and other noncommercial use. Companies and any commercial use: contact the author.
+Version 1.5.5. Boothbridge is free for personal and other noncommercial use. Companies and any commercial use: contact the author.
 
 ## System requirements
 

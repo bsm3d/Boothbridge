@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.4
+# Version du fichier : 1.5.5
 # Fonction du fichier : Source detection and loading shared by every reader: size limits, folder walks and relocation of moved music.
 
 from __future__ import annotations
@@ -411,6 +411,22 @@ def note_lead(t):
         t.samplerate = rate
     if samples:
         t.lead = samples * 1000 / rate
+
+# the file of a track was missing and is there now: its positions go to its audio, by the rule of the program they come from.
+# A track without a position gets its lead. Positions of an older project, which does not say where they come from, stay
+def settle(t):
+    from .. import mp3time
+
+    program, t.counted_by = t.counted_by, ""
+    if program == "decks":
+        mp3time.to_audio(t)
+    elif program == "mixxx":
+        mp3time.from_mixxx(t)
+    elif program in ("vdj", "engine"):
+        note_lead(t)
+        (mp3time.from_vdj if program == "vdj" else mp3time.from_engine)(t)
+    elif not t.cues and t.grid is None:
+        note_lead(t)
 
 # one lazy folder index and one existence lookup per distinct playlist path
 def relocator(music_root: str):

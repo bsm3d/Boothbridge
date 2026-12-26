@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.4
+# Version du fichier : 1.5.5
 # Fonction du fichier : Decodes audio and gives the three-band waveform overviews of a track, computed by the native core.
 
 # Traktor already did the musical analysis (bpm, grid, key, cues): only the waveforms need the audio.
@@ -16,6 +16,7 @@ from functools import lru_cache
 
 from . import native
 from .export.manifest import Cancelled
+from .mp3time import lead_samples
 
 log = logging.getLogger(__name__)
 
@@ -120,6 +121,13 @@ def read_sf(path: str, cancel=None):
                 break
     if odd:
         log.warning("%s holds samples that are not numbers, read as silence", path)
+    # attention -> bug = an MP3 cut by a stopped download ends without an error: its waveform was stretched over the whole
+    # length. Only the tag frame gives a length to trust, without it the length is a guess from the bitrate
+    last = frames // FOLD
+    if last - pos > sr // FOLD and lead_samples(path)[0] > 0:
+        log.warning("%s is cut after %d of %d frames", path, pos * FOLD, frames)
+        out[pos:last] = 0
+        pos = last
     return out[:pos], 1, frames, sr
 
 # a process with no Qt application (a pool worker) gets a core one the first time it needs the decoder

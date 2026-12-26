@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.4
+# Version du fichier : 1.5.5
 # Fonction du fichier : Builds and verifies portable ZIP backups of a project, checking entries and sizes before replacing the destination.
 
 from __future__ import annotations
@@ -56,13 +56,20 @@ def _directory_limits(path: str):
         ):
             raise ValueError("Invalid or multi-volume ZIP directory")
         offset = size - len(tail) + end
-        if count == 65535 or 0xFFFFFFFF in (directory_size, directory_offset):
+        # attention -> bug = ZipFile follows a ZIP64 record whenever its locator is there, saturated fields or not: a
+        # small classic count hid any number of entries
+        locator = b""
+        if offset >= 20:
+            stream.seek(offset - 20)
+            locator = stream.read(20)
+        if (
+            locator[:4] == b"PK\x06\x07"
+            or count == 65535
+            or 0xFFFFFFFF in (directory_size, directory_offset)
+        ):
             if offset < 20:
                 raise ValueError("Invalid ZIP64 directory")
-            stream.seek(offset - 20)
-            signature, disk, record_offset, disks = struct.unpack(
-                "<4sLQL", stream.read(20)
-            )
+            signature, disk, record_offset, disks = struct.unpack("<4sLQL", locator)
             if (
                 signature != b"PK\x06\x07"
                 or disk

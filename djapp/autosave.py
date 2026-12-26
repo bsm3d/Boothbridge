@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.4
+# Version du fichier : 1.5.5
 # Fonction du fichier : Timestamped copies of the project, like Traktor's Backup folder: one at open, one before a save replaces the file, one while there are unsaved changes, and the source of the last good copy when a project file is damaged.
 
 from __future__ import annotations
@@ -147,7 +147,9 @@ def snapshot(nodes, cfg: dict, path: str, last: str = "") -> tuple[Path | None, 
     mark = hashlib.sha256(json.dumps(body, ensure_ascii=True).encode("ascii")).hexdigest()
     if mark == last:
         return None, last
-    return put(key_of(path), project.encode(doc)), mark
+    # attention -> bug = a copy that could not be written (disk full) counted as made: it was never tried again for that state
+    made = put(key_of(path), project.encode(doc))
+    return made, mark if made else last
 
 # a project file that cannot be read is kept as it is next to the copies before anything replaces it
 def keep_damaged(path: str) -> Path | None:

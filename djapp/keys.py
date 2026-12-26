@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.4
+# Version du fichier : 1.5.5
 # Fonction du fichier : Musical key table shared by every parser and exporter, mapping Traktor indexes to rekordbox, Open Key and Camelot names.
 
 # Traktor MUSICAL_KEY indices: 0-11 major from C, 12-23 minor from Cm.
@@ -74,6 +74,9 @@ def parse(text: str) -> int | None:
         if s.lower().endswith(suffix):
             s = s[: -len(suffix)]
             break
+    # attention -> bug = a key text that is only "major" ended the reading of the whole collection
+    if not s:
+        return None
     root = s[:2] if len(s) > 1 and s[1] in "#b" else s[:1]
     rest = s[len(root) :]
     root = root[0].upper() + root[1:]

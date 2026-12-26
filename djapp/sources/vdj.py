@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.4
+# Version du fichier : 1.5.5
 # Fonction du fichier : Reader for VirtualDJ data: the database.xml tracks with cue points and analysis, and playlists on disk.
 
 # database.xml holds every track, its cues (Poi) and analysis (Scan). Playlists: Playlists/*.m3u and Folders/**/*.vdjfolder, folder tree kept.
@@ -123,6 +123,10 @@ def read_vdjfolder(path: str, by_path: dict[str, Track], found) -> list[Track]:
         with Stream(path) as s:
             for event, el in s:
                 if event == "end" and el.tag == "song":
+                    # attention -> bug = a stream has no file, as in the database: it was listed as a missing file, "MyLists\netsearch:\..."
+                    if "://" in el.get("path", ""):
+                        s.release()
+                        continue
                     songs.append(
                         (
                             el.get("path", ""),

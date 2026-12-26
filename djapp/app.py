@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.4
+# Version du fichier : 1.5.5
 # Fonction du fichier : Application start: command line modes (export, verify), logging, crash hooks and the main window launch.
 
 from __future__ import annotations
@@ -116,6 +116,10 @@ def headless(argv: list[str]) -> int:
             log.warning("no audio file on the key any more, left out: %s", m)
     if rep.errors:
         log_line(f"{plural(len(rep.errors), 'error')}, the first: {rep.errors[0]}")
+    if rep.skipped:
+        log_line(f"not exported: {', '.join(rep.skipped)}")
+    if rep.renamed:
+        log_line("names changed for the CDJ: " + ", ".join(f"{a} -> {b}" for a, b in rep.renamed))
     if rep.left_out:
         log_line(
             f"not written, none of their files was found: {', '.join(rep.left_out)}"

@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.4
+# Version du fichier : 1.5.5
 # Fonction du fichier : Reader for rekordbox XML (DJ_PLAYLISTS) collections: tracks, cues, colours and the playlist tree.
 
 from __future__ import annotations
@@ -11,7 +11,7 @@ from urllib.parse import unquote, urlparse
 import defusedxml.ElementTree as ET
 
 from .. import keys
-from ..model import CUE, FADE_IN, FADE_OUT, LOAD, LOOP, Cue, Node, Track, playlists, unique_tracks
+from ..model import CUE, FADE_IN, FADE_OUT, LOAD, LOOP, Cue, Node, Track, playlists
 from ..mp3time import to_audio
 from ..i18n import tr
 from . import (
@@ -220,7 +220,9 @@ def load(
     # other sources give them a playlist of their own
     if by_id and not any(p.name.casefold() == "all tracks" for p in playlists(nodes)):
         nodes.append(Node("playlist", "All tracks", tracks=list(by_id.values())))
-    for t in unique_tracks(nodes):
+    # attention -> bug = one track by file was moved: a file the collection lists twice kept the cues and the grid of its
+    # second track where rekordbox counts them, 51 ms late on an MP3
+    for t in {id(t): t for p in playlists(nodes) for t in p.tracks}.values():
         to_audio(t)
     cb(100, tr("{n} tracks", n=len(by_id)))
     return nodes

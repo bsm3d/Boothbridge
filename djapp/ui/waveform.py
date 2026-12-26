@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.4
+# Version du fichier : 1.5.5
 # Fonction du fichier : Waveform overview for the player and the timeline: background computation, a disk cache and a memory cache.
 
 from __future__ import annotations
@@ -37,7 +37,8 @@ def key(path: str) -> str:
         f"{os.path.normcase(os.path.abspath(path))}|{st.st_size}|{int(st.st_mtime)}"
         f"|{WAVE_VERSION}"
     )
-    return hashlib.sha1(raw.encode("utf-8")).hexdigest()
+    # attention -> bug = a file name with half a surrogate pair does not fit in UTF-8: the playlist that held it did not open
+    return hashlib.sha1(raw.encode("utf-8", "surrogatepass")).hexdigest()
 
 # what a file looks like from outside, None when it is not there
 def stamp(path: str):
@@ -83,6 +84,14 @@ def write_cache(path, raw: bytes):
         if os.path.exists(tmp):
             os.unlink(tmp)
 
+# attention -> bug = with the disk of the cache full a track was read whole, then its waveform was thrown away: none showed
+# until the program was started again. What cannot be kept is shown all the same
+def store(path, raw: bytes):
+    try:
+        write_cache(path, raw)
+    except OSError as e:
+        log.warning("waveform not kept: %s", e)
+
 # ------------------------------------------------------------
 def compute(path: str, cancel=None) -> Wave:
     import numpy as np
@@ -93,7 +102,7 @@ def compute(path: str, cancel=None) -> Wave:
     wave = list(zip(b.low.tolist(), b.mid.tolist(), b.high.tolist(), strict=True))
     if b.low.any() or b.mid.any() or b.high.any():
         f = cache_file(path)
-        write_cache(
+        store(
             f,
             np.rint(np.stack([b.low, b.mid, b.high], axis=1) * 255)
             .astype(np.uint8)
@@ -132,7 +141,7 @@ def compute_hi(path: str, cancel=None):
     arr = np.stack([b.low, b.mid, b.high], axis=1).astype(np.float32)
     if arr.any():
         f = hi_file(path)
-        write_cache(f, np.rint(arr * 255).astype(np.uint8).tobytes())
+        store(f, np.rint(arr * 255).astype(np.uint8).tobytes())
     return arr
 
 # ------------------------------------------------------------

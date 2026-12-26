@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.4
+# Version du fichier : 1.5.5
 # Fonction du fichier : Qt dialog that edits a track's metadata in the project first, and writes the source audio file only on confirmation.
 
 from __future__ import annotations
@@ -102,7 +102,8 @@ class TagEditor(QDialog):
             box = QSpinBox()
             box.setRange(0, maximum)
             box.setSpecialValueText(tr("Not set"))
-            box.setValue(getattr(track, name))
+            # attention -> bug = a number over 32 bits in the tags (a barcode as the track number) kept the window from opening
+            box.setValue(min(getattr(track, name), maximum))
             box.setAccessibleName(label)
             self.numbers[name] = box
             numbers.addWidget(QLabel(label), 0, index * 2)
@@ -286,7 +287,7 @@ class TagEditor(QDialog):
             widget.setText(getattr(self.t, name))
         self.comment.setPlainText(self.t.comment)
         for name, widget in self.numbers.items():
-            widget.setValue(getattr(self.t, name))
+            widget.setValue(min(getattr(self.t, name), widget.maximum()))
         self.bpm.setValue(self.t.bpm)
         self.key.setCurrentIndex(self.key.findData(self.t.key))
         self.remember_shown()

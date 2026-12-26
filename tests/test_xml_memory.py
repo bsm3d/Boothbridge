@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.4
+# Version du fichier : 1.5.5
 # Fonction du fichier : Checks memory use while reading and writing large XML collections, compared with the old implementation.
 
 import os
@@ -26,7 +26,8 @@ def dump(nodes):
             n.name,
             n.uuid,
             n.query,
-            [asdict(t) for t in n.tracks],
+            # the old readers did not say who counted the positions of a missing file
+            [{k: v for k, v in asdict(t).items() if k != "counted_by"} for t in n.tracks],
             dump(n.children),
         )
         for n in nodes

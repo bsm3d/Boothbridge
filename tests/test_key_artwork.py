@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.4
+# Version du fichier : 1.5.5
 # Fonction du fichier : Checks the pictures of a key when an export is merged: kept tracks keep their picture, unused pictures go.
 
 # A track that stays on the key keeps its picture and number; new ones are numbered after the highest.
@@ -134,12 +134,16 @@ class ArtworkMergeTests(unittest.TestCase):
         data = key.read(str(self.out))
         self.assertEqual(sorted(data.art.values()), [1, 2])
 
-    def test_a_replace_export_numbers_from_one_and_cleans_up(self):
+    # 1 to 3 are on the key: written over, they would be the covers of the old database if the export failed
+    def test_a_replace_export_takes_free_numbers_and_cleans_up(self):
         self.export("P", self.red, self.green)
         self.export("Q", self.blue)
         with patch.object(usb.keymerge, "keeping", return_value=False):
             self.export("R", self.yellow)
-        self.assertEqual(pictures(self.out), {"yellow": (1, "yellow")})
+        self.assertEqual(pictures(self.out), {"yellow": (4, "yellow")})
+        self.assertEqual(files(self.out), ["a4.jpg", "a4_m.jpg"])
+        with patch.object(usb.keymerge, "keeping", return_value=False):
+            self.export("S", self.red)
         self.assertEqual(files(self.out), ["a1.jpg", "a1_m.jpg"])
 
     def test_the_manifest_lists_the_pictures_that_stay(self):

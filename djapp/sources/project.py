@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.4
+# Version du fichier : 1.5.5
 # Fonction du fichier : Reads and writes the Boothbridge project file (JSON) that keeps playlists, track metadata, cues and export settings.
 
 # ordered playlist trees, track metadata, cues, grids and export settings.
@@ -17,7 +17,7 @@ from dataclasses import fields
 from pathlib import Path
 
 from ..model import Cue, Node, Track
-from . import Progress, check_size, index_folder, note_lead, relocate, sane
+from . import Progress, check_size, index_folder, relocate, sane, settle
 from ..i18n import tr
 
 FORMAT = "boothbridge-project"
@@ -72,6 +72,8 @@ def dump(nodes: list[Node], cfg: dict) -> dict:
         if k not in ids:
             ids[k] = len(tracks)
             d = {n: getattr(t, n) for n in TRACK_FIELDS}
+            if not t.counted_by:
+                del d["counted_by"]  # rare: without it, older programs open the project without a word
             d["cues"] = [{n: getattr(c, n) for n in CUE_FIELDS} for c in t.cues]
             tracks.append(d)
         return ids[k]
@@ -392,10 +394,12 @@ def build(
         for t in tracks:
             lost = t.path
             t.path = relocate(t.path, found)
-            # a file that was missing when the track was read has no lead yet. It gets one only while the track has
-            # no position: positions read without the file may still be on the timeline of their source
-            if t.path != lost and not t.cues and t.grid is None:
-                note_lead(t)
+            if t.path != lost:
+                settle(t)
+    for t in tracks:
+        # the drive came back since the project was saved
+        if t.counted_by:
+            settle(t)
 
     # attention -> bug = a project saved by another edition of the program was opened without a word, and the next
     # save here dropped what this one does not read. The names of what is not read go back with the settings

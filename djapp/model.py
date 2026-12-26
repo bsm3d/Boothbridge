@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.4
+# Version du fichier : 1.5.5
 # Fonction du fichier : Collection model shared by every source and export: tracks, cues, playlist nodes, and the units of each field.
 
 # units are fixed here once, so parsers convert on the way in and exporters on the way
@@ -72,6 +72,8 @@ class Track:
     cues: list[Cue] = field(default_factory=list)
     grid: float | None = None  # first beat, ms
     lead: float = 0.0  # ms Traktor and rekordbox count before the audio of an MP3 or an AAC file (negative: after), see mp3time.py
+    # the program that counted the cues and the grid, while they wait for a missing file to be put on its audio (mp3time.waits)
+    counted_by: str = ""
     audio_id: str = ""  # Traktor AUDIO_ID, stable across relocations
     locked: bool = False
     # what a Traktor entry holds that nothing here uses (the cover art id, the flags, the loudness): kept as

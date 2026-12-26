@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.4
+# Version du fichier : 1.5.5
 # Fonction du fichier : Main window of the program with its menus, playlist tree, export and CDJ key actions, and drag and drop of sources.
 
 from __future__ import annotations
@@ -62,7 +62,9 @@ from .dialogs import (
 )
 from .duplicator import DuplicateDialog
 from .formatter import FormatDialog
+from ..names import check as odd_names, exportable, same
 from .musicbrowser import MusicBrowser
+from .namebox import NameCheck, ask_name
 from .player import Engine
 from .tageditor import TagEditor
 from .waveform import Loader
@@ -760,7 +762,7 @@ class MainWindow(QMainWindow):
         if self.tree_busy():
             self.status.setText(tr("Wait for the current job to finish."))
             return
-        name, ok = QInputDialog.getText(self, tr("New playlist"), tr("Name"))
+        name, ok = ask_name(self, tr("New playlist"), taken=self.names_taken())
         name = name.strip()
         if not ok or not name:
             return
@@ -781,6 +783,47 @@ class MainWindow(QMainWindow):
             if it.data(0, Qt.UserRole) is n:
                 self.details(it)
                 break
+
+    def names_taken(self, but=None) -> set[str]:
+        return {same(p.name) for p in playlists(self.nodes) if p is not but}
+
+    # ------------------------------------------------
+    # The names of the collection just loaded (or of the playlists just added) a CDJ key does not take. Another box or a job
+    # goes first: two boxes at once would hide one another
+    def check_names(self, nodes=None):
+        if QApplication.activeModalWidget() is not None or self.tree_busy():
+            QTimer.singleShot(300, lambda: self.check_names(nodes))
+            return
+        saved = self.cfg.get("names_kept")
+        kept = {str(n) for n in saved} if isinstance(saved, list) else set()
+        rows = odd_names(self.nodes, kept)
+        if nodes is not None:
+            rows = [r for r in rows if any(r.node is n for n in nodes)]
+        if not rows:
+            return
+        box = NameCheck(rows, self)
+        box.setAttribute(Qt.WA_DeleteOnClose)
+        box.renamed.connect(self.rename_all)
+        box.kept.connect(self.keep_names)
+        box.open()
+
+    def rename_all(self, rows: list):
+        for row in rows:
+            log.info("renamed for the CDJ: %s -> %s", row.node.name, row.name)
+            row.node.name = row.name
+        self.set_dirty(True)
+        self.fill_tree()
+        for window in self.findChildren(PlaylistWindow):
+            if any(window.node is row.node for row in rows):
+                window.renamed()
+        self.refresh_windows()
+        self.status.setText(trn(len(rows), "{n} name changed", "{n} names changed"))
+
+    def keep_names(self, rows: list):
+        saved = self.cfg.get("names_kept")
+        before = [str(n) for n in saved] if isinstance(saved, list) else []
+        self.cfg["names_kept"] = list(dict.fromkeys([*before, *(row.node.name for row in rows)]))
+        settings.save(self.cfg)
 
     # ---- project
 
@@ -1287,6 +1330,8 @@ class MainWindow(QMainWindow):
             QTimer.singleShot(0, lambda: self.say_unknown(names))
         if missing and not self.root.text() and not from_key:
             QTimer.singleShot(0, lambda: self.ask_root(missing, len(tracks)))
+        if odd_names(nodes):
+            QTimer.singleShot(0, self.check_names)
 
     # the project holds what another edition of the program wrote in it: said before a save here drops it
     def say_unknown(self, names: str):
@@ -1537,9 +1582,7 @@ class MainWindow(QMainWindow):
                 self, tr("Rename playlist"), tr("Wait for the current job to finish.")
             )
             return
-        name, ok = QInputDialog.getText(
-            self, tr("Rename playlist"), tr("Name"), text=node.name
-        )
+        name, ok = ask_name(self, tr("Rename playlist"), node.name, self.names_taken(node))
         name = name.strip()
         if not ok or name == node.name:
             return
@@ -1752,6 +1795,10 @@ class MainWindow(QMainWindow):
         # what was played on the players is exported only when it is ticked
         if nodes is self.nodes:
             nodes = without_history(nodes)
+        going, alone = exportable(nodes)
+        if alone and not going:
+            QMessageBox.information(self, tr("Convert"), tr("{names} cannot be exported", names=", ".join(alone)))
+            return
         run_cfg = dict(cfg)
         if fmt == "CDJ/USB":
             if not self.format_known(nodes):
@@ -1986,6 +2033,18 @@ class MainWindow(QMainWindow):
                 + "\n"
                 + tr("Export their playlist again to put them back.")
             )
+        renamed = getattr(rep, "renamed", [])
+        if renamed:
+            lines.append(
+                trn(
+                    len(renamed),
+                    "{n} name changed for the CDJ: {names}",
+                    "{n} names changed for the CDJ: {names}",
+                    names=", ".join(new for _old, new in renamed[:shown]) + (", ..." if len(renamed) > shown else ""),
+                )
+            )
+        if getattr(rep, "skipped", []):
+            lines.append(tr("Not exported: {names}", names=", ".join(rep.skipped)))
         left_out = getattr(rep, "left_out", [])
         if left_out:
             lines.append(

@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.4
+# Version du fichier : 1.5.5
 # Fonction du fichier : Sandbox for the monkey driver: one world per run, with patches that answer dialogs and block dangerous actions.
 
 from __future__ import annotations

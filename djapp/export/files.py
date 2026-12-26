@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.4
+# Version du fichier : 1.5.5
 # Fonction du fichier : Audio copy pipeline shared by every export: parallel copies, verification, Windows-safe file names and progress.
 
 from __future__ import annotations
@@ -52,6 +52,8 @@ class Report:
     kept: int = 0  # CDJ key: playlists already on the key that stay as they were
     replaced: list[str] = field(default_factory=list)
     added: int = 0  # CDJ key: playlists that were not on the key yet
+    renamed: list[tuple[str, str]] = field(default_factory=list)  # CDJ key: names corrected on it, (old, new)
+    skipped: list[str] = field(default_factory=list)  # lists that are never exported (names.exportable)
     # CDJ key: where the database this export replaced was saved, "" when there was none
     backup: str = ""
     # CDJ key: playlists none of whose files was found, not written
@@ -406,7 +408,8 @@ def copy_pipelined(
             except queue.Empty:
                 if cancel is not None and cancel.is_set():
                     raise Cancelled() from None
-                if not reader.is_alive():
+                # its last item may have come between the wait and this line: only an empty queue says it stopped short
+                if not reader.is_alive() and q.empty():
                     raise RuntimeError("read-ahead thread stopped") from None
                 continue
             if cancel is not None and cancel.is_set():

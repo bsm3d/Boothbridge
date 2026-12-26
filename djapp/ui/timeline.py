@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.4
+# Version du fichier : 1.5.5
 # Fonction du fichier : Qt cue timeline dialog for one track, where cues can be edited, moved and deleted, and the beat grid detected or set.
 
 from __future__ import annotations
@@ -72,7 +72,8 @@ def label(c: Cue) -> str:
 # ------------------------------------------------------------
 # 'mm:ss.mmm' or plain seconds, in ms
 def parse_clock(s: str) -> float | None:
-    s = s.strip()
+    # a decimal comma is a number too
+    s = s.strip().replace(",", ".")
     try:
         if ":" in s:
             m, sec = s.split(":", 1)
@@ -113,6 +114,7 @@ class CueEdit(QDialog):
         self.slot.setCurrentIndex(c.hotcue + 1 if 0 <= c.hotcue < 8 else 0)
         self.length = QLineEdit(f"{c.length / 1000:.3f}" if c.is_loop else "")
         self.length.setPlaceholderText(tr("seconds, empty = no loop"))
+        self.length_shown = self.length.text()
         f.addRow(tr("Time (mm:ss.s)"), self.time)
         f.addRow(tr("Name"), self.name)
         f.addRow(tr("Slot"), self.slot)
@@ -129,8 +131,12 @@ class CueEdit(QDialog):
             c.start = max(0.0, min(ms, dur_ms or ms))
         c.name = self.name.text()
         c.hotcue = self.slot.currentIndex() - 1
-        ln = parse_clock(self.length.text()) if self.length.text().strip() else 0.0
-        c.length = max(0.0, ln or 0.0)
+        # attention -> bug = "2,5" or a length mistyped made a plain cue of the loop without a word, and a new name alone cut
+        # the length to the millisecond shown
+        if self.length.text() != self.length_shown:
+            ln = parse_clock(self.length.text()) if self.length.text().strip() else 0.0
+            if ln is not None:
+                c.length = max(0.0, ln)
         if c.length > 0:
             c.kind = LOOP
         elif c.kind == LOOP:
@@ -687,10 +693,9 @@ class Timeline(QDialog):
         if self.playing_here():
             self.engine.timing_track = self.t
             self.engine.toggle()
-        else:
-            self.engine.play(self.path, self.t)
-            if self.canvas.needle > 0:
-                self.engine.seek(self.canvas.needle)
+        # attention -> bug = Play on a file that went away moved the place of the other track that was playing
+        elif self.engine.play(self.path, self.t) and self.canvas.needle > 0:
+            self.engine.seek(self.canvas.needle)
 
     def position(self) -> float:
         return self.canvas.needle if self.canvas.needle >= 0 else 0.0

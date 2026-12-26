@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.4
+# Version du fichier : 1.5.5
 # Fonction du fichier : Checks tempo detection on synthetic click tracks at known BPM, with noise, hi-hats and seeded randomness.
 
 import os

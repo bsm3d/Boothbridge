@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.4
+# Version du fichier : 1.5.5
 # Fonction du fichier : Helpers shared by the file exports: audio copy, XML output with control characters removed, and folder naming.
 
 from __future__ import annotations

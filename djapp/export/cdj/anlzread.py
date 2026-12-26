@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.4
+# Version du fichier : 1.5.5
 # Fonction du fichier : Reader of the ANLZ analysis files of a CDJ key, returning path, beat grid and cues, with strict length checks.
 
 # Reader of ANLZ0000.DAT and .EXT, counterpart of anlz.py: path, frame count, beat grid and cues. Nothing from Pioneer software. Big endian.

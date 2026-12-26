@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.4
+# Version du fichier : 1.5.5
 # Fonction du fichier : Qt preview player with two decks for the crossfade, waveform display and cue pads.
 
 from __future__ import annotations
@@ -137,11 +137,20 @@ class Engine(QObject):
         self.a.play()
         return True
 
+    # attention -> bug = pause during a crossfade stopped the old track only: the next one was heard on, and took over
     def toggle(self):
-        if self.playing:
-            self.a.pause()
-        else:
-            self.a.play()
+        decks = [pl for pl, _ in self.decks] if self.next_path else [self.a]
+        going = [pl for pl in decks if pl.playbackState() == QMediaPlayer.PlayingState]
+        for pl in going or [pl for pl in decks if pl.playbackState() == QMediaPlayer.PausedState] or [self.a]:
+            if going:
+                pl.pause()
+            else:
+                pl.play()
+
+    # a crossfade that was paused waits
+    @property
+    def held(self) -> bool:
+        return any(pl.playbackState() == QMediaPlayer.PausedState for pl, _ in self.decks)
 
     def stop(self):
         self.pending_seek = None
@@ -237,6 +246,7 @@ class Player(QFrame):
         self._shown_loop: Cue | None = None
         self.path = ""
         self.tracks: list[Track] = []
+        self.place = 0  # where the track sits in the list, a playlist can hold it twice
         self.resolve = lambda t: t.path
         self.loop: Cue | None = None
         self.fading = 0.0
@@ -344,6 +354,7 @@ class Player(QFrame):
 
     def load(self, t: Track, path: str):
         self.engine.loop = None
+        self.place = 0
         self.track, self.path, self.mark = t, path, 0.0
         if self.here():
             self.engine.timing_track = t
@@ -493,7 +504,8 @@ class Player(QFrame):
             # attention -> bug = another track was played or the engine stopped during the crossfade:
             # stepping the stale fade would cut the new track and load the old next one
             if self.engine.next_path:
-                self.step_fade()
+                if not self.engine.held:
+                    self.step_fade()
             else:
                 self.fading = 0.0
         elif on and self.mode.currentIndex() == 1 and self.view.dur > 0:
@@ -505,16 +517,21 @@ class Player(QFrame):
     def start_next(self, fade_ms: int):
         if not self.track or self.track not in self.tracks:
             return
-        i = self.tracks.index(self.track)
-        for t in self.tracks[i + 1 :]:
+        # attention -> bug = a track that is twice in the playlist sent it back to the first one: A B A C played
+        # A B A B for ever and never reached C
+        i = self.place
+        if i >= len(self.tracks) or self.tracks[i] is not self.track:
+            i = self.tracks.index(self.track)
+        for place, t in enumerate(self.tracks[i + 1 :], i + 1):
             p = self.resolve(t)
             if p and os.path.isfile(p):
                 break
         else:
             return
-        self.next = (t, p)
+        self.next = (t, p, place)
         if fade_ms <= 0:
             self.load(t, p)
+            self.place = place
             self.engine.play(p, t)
             self.changed.emit()
             return
@@ -526,8 +543,9 @@ class Player(QFrame):
         self.fading += 40 / self.fade_len
         if self.engine.fade(min(1.0, self.fading)):
             self.fading = 0.0
-            t, p = self.next
+            t, p, place = self.next
             self.load(t, p)
+            self.place = place
             self.changed.emit()
 
     # ---- cues

@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.4
+# Version du fichier : 1.5.5
 # Fonction du fichier : Entry point of the test center, which opens its window or runs the same sessions headless.
 
 # Sans argument, ouvre la fenêtre. Avec --monkey, --memory ou --random, la même séance tourne sans fenêtre (voir tests/center/cli.py).
@@ -149,6 +149,8 @@ def available_suites() -> list[tuple[str, str]]:
         "test_key_reader": "Clé CDJ : lecteur",
         "test_key_reuse": "Clé CDJ : analyses conservées, annulation",
         "test_main_window_drop": "Fenêtre principale : glisser-déposer, infobulles, cases à cocher",
+        "test_names": "Noms de playlists et de dossiers : refus, correction, listes non exportées",
+        "test_names_ui": "Noms : fenêtre de saisie et liste à l'ouverture",
         "test_native_hardening": "Durcissement du module natif",
         "test_core_prints": "Moteur C++ : résultats identiques aux empreintes enregistrées",
         "test_floor": "Processeur AVX : contrôle au lancement et fenêtre de configuration requise",

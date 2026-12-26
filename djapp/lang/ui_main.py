@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.4
+# Version du fichier : 1.5.5
 # Fonction du fichier : Translations for the main window menus, file actions and status messages.
 
 CATALOG = {
@@ -326,5 +326,31 @@ CATALOG = {
         "{n} analysis files kept from the earlier export were changed since, by a player or another program. They are left as they are.": "{n} fichiers d'analyse conservés de l'export précédent ont été modifiés depuis, par une platine ou un autre programme. Ils sont laissés tels quels.",
         "Done. Kept {n} playlists already on the key": "Terminé. {n} playlists déjà sur la clé conservées",
         "The database on the key cannot be read": "La base de données de la clé est illisible",
+        "Emoji": "Emoji",
+        "Invisible character": "Caractère invisible",
+        "Empty name": "Nom vide",
+        "Too long": "Trop long",
+        "{characters} not allowed": "{characters} non permis",
+        "Same name twice": "Même nom deux fois",
+        "A name cannot hold {characters}": "Un nom ne peut pas contenir {characters}",
+        "A name cannot hold an emoji.": "Un nom ne peut pas contenir d'emoji.",
+        "A name cannot hold an invisible character.": "Un nom ne peut pas contenir de caractère invisible.",
+        "The name is too long.": "Le nom est trop long.",
+        "A playlist with this name is not exported.": "Une playlist de ce nom n'est pas exportée.",
+        "A folder named \"{name}\" already exists here.": "Un dossier nommé « {name} » existe déjà ici.",
+        "Playlist names": "Noms des playlists",
+        "New name": "Nouveau nom",
+        "Why": "Pourquoi",
+        "{n} playlist or folder name may not work on a CDJ.": "{n} nom de playlist ou de dossier peut poser problème sur un CDJ.",
+        "{n} playlist or folder names may not work on a CDJ.": "{n} noms de playlists ou de dossiers peuvent poser problème sur un CDJ.",
+        "Rename": "Renommer",
+        "Keep the names": "Garder les noms",
+        "They are corrected on the CDJ key only, and not shown here again.": "Ils sont corrigés sur la clé CDJ seulement, et ne sont plus montrés ici.",
+        "{n} name changed": "{n} nom changé",
+        "{n} names changed": "{n} noms changés",
+        "{names} cannot be exported": "{names} : export impossible",
+        "{n} name changed for the CDJ: {names}": "{n} nom changé pour le CDJ : {names}",
+        "{n} names changed for the CDJ: {names}": "{n} noms changés pour le CDJ : {names}",
+        "Not exported: {names}": "Non exporté : {names}",
     },
 }

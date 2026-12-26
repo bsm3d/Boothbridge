@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.4
+# Version du fichier : 1.5.5
 # Fonction du fichier : Renames the program everywhere by rewriting its name in texts and file names, showing the changes before applying.
 
 # The name is a value in djapp/brand.py; what cannot read it at run time is rewritten here, in the spellings Name, name and NAME

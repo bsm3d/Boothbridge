@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.4
+# Version du fichier : 1.5.5
 # Fonction du fichier : Moves MP3 and AAC cue and grid positions between the timelines of Traktor, rekordbox, Mixxx and VirtualDJ and the decoded audio.
 
 # Traktor and rekordbox count an MP3 from its tag frame and keep the encoder and decoder delay. The
@@ -84,12 +84,21 @@ def lead_seconds(path: str) -> float:
     samples, rate = lead_samples(path)
     return samples / rate if samples else 0.0
 
+# attention -> bug = the positions of a file missing when its track was read were never put on its audio: found later, an MP3
+# had its cues and its grid 51 ms late. The program they come from is kept until sources.settle can move them
+def waits(t: Track, program: str) -> bool:
+    if not t.path.lower().endswith((".mp3", *mp4.EXT)) or os.path.isfile(t.path):
+        return False
+    if t.cues or t.grid is not None:
+        t.counted_by = program
+    return True
+
 # ----------------------------------------------------------------
 # the positions just read from Traktor, brought onto the decoded audio. lead remembers what was removed, so an
 # export gives the same numbers back even when the file is no longer there. A track read without positions (folder,
 # playlist file) gets its lead too: the cues placed later on its waveform are on the decoded audio
 def to_audio(t: Track):
-    if t.lead:
+    if t.lead or waits(t, "decks"):
         return
     samples, rate = lead_samples(t.path)
     if rate:
@@ -136,7 +145,7 @@ def frame_ms(rate: int) -> float:
 # tempos). The MP3 rule was measured the same way: 25.0, -26.1 and 11.2 ms for the three kinds of tag frame
 def from_mixxx(t: Track):
     aac = t.path.lower().endswith(mp4.EXT)
-    if t.lead or not (aac or t.path.lower().endswith(".mp3")):
+    if t.lead or not (aac or t.path.lower().endswith(".mp3")) or waits(t, "mixxx"):
         return
     samples, rate = lead_samples(t.path)
     if not rate:
@@ -183,10 +192,12 @@ def engine_shift(path: str) -> float:
 
 # the positions just read from VirtualDJ or Engine DJ, brought onto the decoded audio
 def from_vdj(t: Track):
-    move(t, vdj_shift(t.path))
+    if not waits(t, "vdj"):
+        move(t, vdj_shift(t.path))
 
 def from_engine(t: Track):
-    move(t, engine_shift(t.path))
+    if not waits(t, "engine"):
+        move(t, engine_shift(t.path))
 
 # a first beat that goes before the audio moves to the next bar, as in to_audio
 def move(t: Track, shift: float):

@@ -1,7 +1,7 @@
 @echo off
 REM Boothbridge
 REM © Benoit Saint-Moulin - 2026
-REM Version du fichier : 1.5.4
+REM Version du fichier : 1.5.5
 REM Fonction du fichier : Windows batch wrapper that builds a clean venv, installs the build tools and runs build.py.
 
 rem Benoit Saint-Moulin

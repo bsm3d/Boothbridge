@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.4
+# Version du fichier : 1.5.5
 # Fonction du fichier : Checks two odd key cases: an empty PCO2 section beside cues, and a track id that appears twice.
 
 import unittest

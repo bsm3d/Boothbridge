@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.4
+# Version du fichier : 1.5.5
 # Fonction du fichier : Reads and writes audio tags (ID3v2, FLAC, Ogg, MP4, RIFF, AIFF) from the public format specifications, with no tag library.
 
 from __future__ import annotations
@@ -171,7 +171,11 @@ class Id3Tag:
                 if major == 4
                 else struct.unpack(">I", body[:4])[0] + 4
             )
-            pos = skip
+            # attention -> bug = the size went past the tag, nothing was read, and writing one field dropped every other frame.
+            # With the flag set and no extended header behind it, the frames start at once
+            pos = 0 if FRAME_ID.match(body[:4]) else skip
+            if pos > len(body):
+                raise TagError("Damaged ID3 extended header")
         whole_unsync = major == 4 and flags & 0x80
         while pos + 10 <= len(body):
             fid = body[pos : pos + 4]
@@ -532,8 +536,9 @@ class Comments:
             out += struct.pack("<I", len(raw)) + raw
         return bytes(out)
 
+    # a comment with no "=" has no value: empty text, as the reader of the tags gives it
     def first(self, name: str) -> str:
-        return next((v for k, v in self.items if k.lower() == name), "")
+        return next((v or "" for k, v in self.items if k.lower() == name), "")
 
     def drop(self, *names: str):
         self.items = [(k, v) for k, v in self.items if k.lower() not in names]

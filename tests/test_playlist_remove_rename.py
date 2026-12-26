@@ -1,6 +1,6 @@
 # Boothbridge
 # © Benoit Saint-Moulin - 2026
-# Version du fichier : 1.5.4
+# Version du fichier : 1.5.5
 # Fonction du fichier : Checks renaming and removing a playlist in the main window: the tree, open windows and the project.
 
 import os
@@ -22,7 +22,7 @@ from djapp.ui.tageditor import TagEditor
 from djapp.ui.worker import Job
 from PySide6.QtCore import QCoreApplication, QEvent, Qt
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QInputDialog, QMessageBox
+from PySide6.QtWidgets import QApplication, QMessageBox
 
 YES = QMessageBox.Yes
 NO = QMessageBox.No
@@ -95,7 +95,7 @@ class PlaylistTreeTests(unittest.TestCase):
         return next(w for w in self.main.findChildren(PlaylistWindow) if w.node is node and w.isVisible())
 
     def rename(self, node, text, ok=True):
-        with patch.object(QInputDialog, "getText", return_value=(text, ok)) as ask, \
+        with patch("djapp.ui.main_window.ask_name", return_value=(text, ok)) as ask, \
              patch.object(QMessageBox, "warning") as warn:
             self.main.rename_playlist(self.item(node))
         return ask, warn
@@ -177,7 +177,7 @@ class PlaylistTreeTests(unittest.TestCase):
 
     def test_rename_asks_with_the_current_name(self):
         ask, _ = self.rename(self.gamma, "Gamma", ok=False)
-        self.assertEqual(ask.call_args.kwargs["text"], "Gamma")
+        self.assertEqual(ask.call_args.args[2], "Gamma")
 
     def test_rename_refuses_an_empty_name(self):
         _, warn = self.rename(self.beta, "   ")
@@ -204,7 +204,7 @@ class PlaylistTreeTests(unittest.TestCase):
         self.assertFalse(self.main.dirty)
 
     def test_rename_on_a_folder_does_nothing(self):
-        with patch.object(QInputDialog, "getText") as ask:
+        with patch("djapp.ui.main_window.ask_name") as ask:
             self.main.rename_playlist(self.item(self.crates))
         ask.assert_not_called()
 
@@ -228,7 +228,7 @@ class PlaylistTreeTests(unittest.TestCase):
 
     def test_rename_is_refused_while_a_job_runs(self):
         self.main.job = Job(lambda progress, cancel: None)
-        with patch.object(QInputDialog, "getText") as ask, patch.object(QMessageBox, "information") as info:
+        with patch("djapp.ui.main_window.ask_name") as ask, patch.object(QMessageBox, "information") as info:
             self.main.rename_playlist(self.item(self.gamma))
         ask.assert_not_called()
         info.assert_called_once()
@@ -240,7 +240,7 @@ class PlaylistTreeTests(unittest.TestCase):
         panel.scan = object()
         try:
             self.assertTrue(self.main.tree_busy())
-            with patch.object(QInputDialog, "getText") as ask, patch.object(QMessageBox, "information"):
+            with patch("djapp.ui.main_window.ask_name") as ask, patch.object(QMessageBox, "information"):
                 self.main.rename_playlist(self.item(self.gamma))
             ask.assert_not_called()
         finally:
@@ -412,7 +412,7 @@ class PlaylistTreeTests(unittest.TestCase):
         return project.load(path)
 
     def test_a_new_playlist_cannot_take_a_name_already_used(self):
-        with patch.object(QInputDialog, "getText", return_value=("ALPHA", True)),                 patch.object(QMessageBox, "warning") as warn:
+        with patch("djapp.ui.main_window.ask_name", return_value=("ALPHA", True)),                 patch.object(QMessageBox, "warning") as warn:
             self.main.new_playlist()
         warn.assert_called_once()
         self.assertEqual(self.names(), ["Alpha", "Beta", "Gamma", "Delta"])
